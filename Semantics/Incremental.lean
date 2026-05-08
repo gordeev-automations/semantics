@@ -356,3 +356,43 @@ theorem lifting2_incremental_sum (f g : a → b → c) :
     _ = D (↑²f (I s1) (I s2) + ↑²g (I s1) (I s2)) t := by simp
     _ = (D (↑²f (I s1) (I s2)) + D (↑²g (I s1) (I s2))) t := by rw [derivative_linear]
     _ = ((↑²f)^Δ2 s1 s2 + (↑²g)^Δ2 s1 s2) t := rfl
+
+private lemma lifting2_incremental_unfold {d e : Type} [AddCommGroup d] [AddCommGroup e]
+    (f : b → c → d) (g : a → b) (h : e → c) :
+    (↑² (λ x y => f (g x) (h y)))^Δ2 = λ s1 s2 => D (↑²f (↑↑g (I s1)) (↑↑h (I s2))) :=
+  rfl
+
+lemma lifting2_incremental_comp {d e : Type} [AddCommGroup d] [AddCommGroup e]
+    (f : b → c → d) (g : a → b) (h : e → c) :
+    (↑² (λ x y => f (g x) (h y)))^Δ2 = λ s1 s2 => (↑²f)^Δ2 ((↑↑g)^Δ s1) ((↑↑h)^Δ s2) := by
+  ext s1 s2 n
+  rw [lifting2_incremental_unfold]
+  calc
+    (D (↑²f (↑↑g (I s1)) (↑↑h (I s2)))) n
+        = ((↑²f)^Δ2 (D (↑↑g (I s1))) (D (↑↑h (I s2)))) n := by rw [D_push2]
+    _ = ((↑²f)^Δ2 ((↑↑g)^Δ (D (I s1))) ((↑↑h)^Δ (D (I s2)))) n := by simp [D_push]
+    _ = ((↑²f)^Δ2 ((↑↑g)^Δ s1) ((↑↑h)^Δ s2)) n := by simp
+
+@[simp]
+lemma incremental_id : incremental (λ (x : stream a) => x) = id := by
+  ext s; rw [incremental_unfold]; simp
+
+@[simp]
+lemma incremental_id' : incremental (@id (stream a)) = id := by
+  ext s; rw [incremental_unfold]; simp
+
+lemma lifting2_incremental_comp_1' {d : Type} [AddCommGroup d] (f : b → c → d) (g : a → b) :
+    (↑² (λ x => f (g x)))^Δ2 = λ s1 => (↑²f)^Δ2 ((↑↑g)^Δ s1) := by
+  ext s1 s2 n
+  rw [lifting2_incremental_comp f g (λ x => x)]
+  simp
+
+lemma lifting2_incremental_comp_1 {d : Type} [AddCommGroup d] (f : b → c → d) (g : a → b) :
+    (↑² (λ x y => f (g x) y))^Δ2 = λ s1 s2 => (↑²f)^Δ2 ((↑↑g)^Δ s1) s2 := by
+  simpa using lifting2_incremental_comp_1' f g
+
+lemma lifting2_incremental_comp_2 {d e : Type} [AddCommGroup d] [AddCommGroup e] (f : b → c → d)
+    (h : e → c) : (↑² (λ x y => f x (h y)))^Δ2 = λ s1 s2 => (↑²f)^Δ2 s1 ((↑↑h)^Δ s2) := by
+  ext s1 s2 n
+  rw [lifting2_incremental_comp f (λ x => x) h]
+  simp
