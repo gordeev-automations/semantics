@@ -335,3 +335,35 @@ theorem lifting_lti (f : a → b) (hlin : ∀ x y, f (x + y) = f x + f y) : lti 
   · apply lifting_linear f hlin
   · apply lifting_time_invariant f
     have h0 := hlin 0 0; simp at h0; exact h0
+
+lemma derivative_sprod (s1 : stream a) (s2 : stream b) : D (sprod (s1, s2)) = sprod (D s1, D s2) := by
+  funext t; apply Prod.ext
+  · simp [D, sprod_apply, delay, sub_apply]; split_ifs <;> simp
+  · simp [D, sprod_apply, delay, sub_apply]; split_ifs <;> simp
+
+lemma integral_sprod (s1 : stream a) (s2 : stream b) : I (sprod (s1, s2)) = sprod (I s1, I s2) := by
+  funext t; apply Prod.ext
+  · rw [sprod_apply]; simp
+    rw [integral_sum_vals, integral_sum_vals]
+    induction t with
+    | zero => simp [sum_vals]
+    | succ t ih => simp [sum_vals] at ih ⊢; rw [ih]
+  · rw [sprod_apply]; simp
+    rw [integral_sum_vals, integral_sum_vals]
+    induction t with
+    | zero => simp [sum_vals]
+    | succ t ih => simp [sum_vals] at ih ⊢; rw [ih]
+
+lemma integral_lift_comm (f : a → b) (s : stream a) (hlin : ∀ x y, f (x + y) = f x + f y) :
+    I ((↑↑f) s) = (↑↑f) (I s) := by
+  funext t; simp
+  repeat rw [integral_sum_vals]
+  induction t with
+  | zero => simp
+  | succ t ih => simp [sum_vals] at ih ⊢; rw [hlin, ih]
+
+lemma integral_fst_comm (s : stream (a × b)) : I ((↑↑Prod.fst) s) = (↑↑Prod.fst) (I s) := by
+  apply integral_lift_comm; intro x y; simp
+
+lemma integral_snd_comm (s : stream (a × b)) : I ((↑↑Prod.snd) s) = (↑↑Prod.snd) (I s) := by
+  apply integral_lift_comm; intro x y; simp
