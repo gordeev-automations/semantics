@@ -113,3 +113,50 @@ theorem feedback_unfold (S : Operator a a) (hcausal : causal S) (s : stream a) :
   unfold feedback
   apply fix_eq
   apply feedback_strict hcausal
+
+lemma delay_linear : linear (@delay a _) := by
+  intro x y; ext t
+  simp [delay, add_apply]
+  split_ifs <;> simp
+
+theorem add_linear : linear (uncurry_op (fun (x y : stream a) => x + y)) := by
+  intro x y; ext t
+  unfold uncurry_op
+  simp [add_apply]
+  abel
+
+lemma agree_upto_respects_add (s1 s2 s1' s2' : stream a) (n : Nat)
+    (h1 : agree_upto n s1 s1') (h2 : agree_upto n s2 s2') : agree_upto n (s1 + s2) (s1' + s2') := by
+  intro t hle; simp [add_apply, h1 t hle, h2 t hle]
+
+lemma agree_upto_respects_sub (s1 s2 s1' s2' : stream a) (n : Nat)
+    (h1 : agree_upto n s1 s1') (h2 : agree_upto n s2 s2') : agree_upto n (s1 - s2) (s1' - s2') := by
+  intro t hle; simp [sub_apply, h1 t hle, h2 t hle]
+
+theorem feedback_time_invariant (S : Operator a a) (hcausal : causal S) (hti : time_invariant S) :
+    time_invariant (feedback S) := by
+  intro s
+  rw [agree_everywhere_eq]; intro n
+  induction n with
+  | zero =>
+      rw [agree_upto_0]
+      unfold feedback
+      simp [fix_0, delay_0]
+      have htemp : S (delay s + 0) = S (delay s) := by
+        congr 1; ext n; simp [add_apply, zero_apply]
+      rw [htemp]
+      rw [time_invariant_t hti s 0]
+      simp
+  | succ n ih =>
+      have hfeed := feedback_unfold S hcausal (delay s)
+      rw [hfeed]
+      rw [← delay_linear s (feedback S (delay s))]
+      rw [hti (s + feedback S (delay s))]
+      apply delay_succ_upto
+      have h : agree_upto n (s + feedback S (delay s)) (s + delay (feedback S s)) := by
+        apply agree_upto_respects_add
+        · exact agree_refl n s
+        · exact ih
+      have heq := causal_respects_agree_upto S hcausal (s + feedback S (delay s)) (s + delay (feedback S s)) n h
+      rw [feedback_unfold S hcausal s]
+      exact heq
