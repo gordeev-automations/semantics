@@ -1,464 +1,423 @@
-# Atomic Porting Plan — DBSP Lean 3 → Lean 4
+# Atomic Porting Plan — DBSP Lean 3 → Lean 4 (v3)
 
-Каждый шаг = один файл. После каждого шага — проверка `lake build` + `lean_diagnostic_messages`.
-Нумерация `<фаза>.<шаг>`. Зависимости между шагами указаны явно.
+**Key principles:**
+1. Port **directly from Lean3 source** (`src/*.lean`), NEVER from dbsp-theory
+2. Add **ONE definition or tightly-related lemma group** per step
+3. `lake build` **after every step** — fix errors before moving on
+4. Zero-tolerance for errors at any step
+
+**Lean3 source:** `https://github.com/vladimir-vg/database-stream-processing-theory/tree/main/src`
 
 ---
 
 ## Phase 0: Setup
 
-### Step 0.1 — Create `Semantics/` directory + configure lakefile
+### Step 0.1 — Verify empty build
 
-**Действие**: создать директорию `semantics/Semantics/`, добавить mathlib в `lakefile.toml`.
+`lake build` → 0 errors with 12 empty modules + umbrella `Semantics.lean`.
 
-**Что записать в `lakefile.toml`**:
-```toml
-[[require]]
-name = "mathlib"
-git = "https://github.com/leanprover-community/mathlib4"
-rev = "v4.29.1"
+---
+
+## Phase 1.1: Stream.lean (8 steps, ~130 lines)
+
+Port from `src/stream.lean`.
+
+### Step 1.1.1 — `stream`, `agree_upto`, `stream_ext`
+```
+def stream (a : Type u) : Type u := Nat → a
+variable {a : Type u}
+def agree_upto (n : Nat) (s₁ s₂ : stream a) := ∀ t, t ≤ n → s₁ t = s₂ t
+@[ext] theorem stream_ext {s1 s2 : stream a} (h : ∀ n, s1 n = s2 n) : s1 = s2
+```
+**Adaptation:** `:=`, `Nat`, `∀ t, t ≤ n →`, `funext; apply h`
+
+### Step 1.1.2 — `Zero` instance
+```
+instance [Zero a] : Zero (stream a) where zero _ := 0
+@[simp] lemma zero_apply [Zero a] (n : Nat) : (0 : stream a) n = 0
+```
+**Adaptation:** Lean4 `Zero` typeclass, `:= rfl`
+
+### Step 1.1.3 — `agree_refl`, `agree_symm`, `agree_trans`
+Three fundamental lemmas about `agree_upto`.
+**Adaptation:** `omega` for arithmetic, `rw` instead of `rewrite`
+
+### Step 1.1.4 — `agree_everywhere_eq`, `agree_upto_weaken`, `agree_upto_weaken1`
+**Adaptation:** `↔` syntax, `funext n`, `omega`
+
+### Step 1.1.5 — `agree_upto_0`, `agree_upto_extend`
+**Adaptation:** `cases h with | inl hle' => ... | inr hi => ...`
+
+### Step 1.1.6 — `namespace cutting`, `cut`, `cut_at_0`, `cut_0`
+**Adaptation:** `cut s t := λ i => if i < t then s i else 0`, `split_ifs with h`
+
+### Step 1.1.7 — `cut_cut`, `cut_comm`, `cut_idem`
+**Adaptation:** `Nat.min_comm`, `simp` for `min t t`
+
+### Step 1.1.8 — `agree_upto_cut`, `cut_agree_succ`, `agree_with_cut`
+**Adaptation:** `congrArg (· t) heq`, `cases t with | zero => ... | succ t => ...`
+
+---
+
+## Phase 1.2: Operators.lean (16 steps, ~460 lines)
+
+Port from `src/operators.lean`. **CRITICAL:** use `delay` not `z⁻¹`.
+
+### Step 1.2.1 — `Operator`, `Operator2`, `lifting`+`↑↑`, `lifting_eq`
+```
+@[reducible] def Operator (a b : Type u) : Type u := stream a → stream b
+@[reducible] def Operator2 (a b c : Type u) : Type u := stream a → stream b → stream c
+def lifting {a b : Type} (f : a → b) : Operator a b := λ s n => f (s n)
+prefix:max "↑↑" => lifting
+@[simp] lemma lifting_eq {a b : Type} (f : a → b) (s : stream a) (n : Nat) : (↑↑f) s n = f (s n) := rfl
+```
+**Adaptation:** `prefix:max`, `:= rfl`
+
+### Step 1.2.2 — `lifting2`+`↑²`, `lifting2_apply`, `lifting_id`
+```
+def lifting2 {a b c : Type} (f : a → b → c) : Operator2 a b c := λ s1 s2 n => f (s1 n) (s2 n)
+prefix:max "↑²" => lifting2
+@[simp] lemma lifting2_apply ... := rfl
+@[simp] lemma lifting_id {a : Type} : lifting (λ (x:a) => x) = id := rfl
 ```
 
-**Верификация**:
-- `lake build` — должен скачать/собрать mathlib (долго при первом запуске), затем успешно собраться (предупреждения о неиспользуемом импорте в `Main.lean` допустимы)
-- Ожидаемый результат: `Build completed successfully`
+### Step 1.2.3 — `sprod`, `CoeTC`, `sprod_apply`, `uncurry_op`, `uncurry_op_intro`
+```
+def sprod {a b : Type} (s : stream a × stream b) : stream (a × b) := λ n => (s.1 n, s.2 n)
+instance : CoeTC (stream a × stream b) (stream (a × b)) := ⟨λ s n => (s.1 n, s.2 n)⟩
+def uncurry_op (T : Operator2 a b c) : Operator (a × b) c := λ s => T (↑↑Prod.fst s) (↑↑Prod.snd s)
+```
+**Adaptation:** `CoeTC` not `has_coe`, `funext t; rfl` not `by { funext t, refl }`
 
-### Step 0.2 — Create empty module files
+### Step 1.2.4 — `lifting_distributivity`, `lifting_comp`, `lifting2_comp`, `lifting2_comp'`
+All `:= rfl` proofs.
 
-**Действие**: создать пустые `.lean` файлы с заглушками-импортами согласно dependency graph, чтобы проверить что структура модулей корректна.
+### Step 1.2.5 — **`delay`** (NO `z⁻¹` notation)
+```
+def delay : Operator a a := λ s t => if t = 0 then 0 else s (t - 1)
+@[simp] lemma delay_t_0, delay_0, delay_succ, delay_sub_1, delay_eq_at
+```
+**CRITICAL:** `delay` everywhere, no `notation "z⁻¹"`. In `delay_sub_1`: `rw [if_neg (by omega)]`.
 
-**Файлы** (все в `semantics/Semantics/`):
-1. `Stream.lean` — `import Mathlib.Tactic`
-2. `Operators.lean` — `import Semantics.Stream`
-3. `Linear.lean` — `import Semantics.Operators; import Mathlib.Algebra.Group.Defs; import Mathlib.Algebra.Ring.Basic`
-4. `Incremental.lean` — `import Semantics.Linear`
-5. `ZSet.lean` — `import Mathlib.Data.Finsupp.Basic; import Mathlib.Data.Int.Basic`
-6. `Relational.lean` — `import Semantics.ZSet; import Semantics.Linear`
-7. `RelationalIncremental.lean` — `import Semantics.Relational; import Semantics.Incremental`
-8. `StreamElim.lean` — `import Semantics.Stream; import Semantics.Linear; import Semantics.Incremental`
-9. `Circuits.lean` — `import Semantics.Operators; import Semantics.Linear; import Semantics.StreamElim; import Semantics.Incremental`
-10. `Aggregation.lean` — `import Semantics.Relational`
-11. `Recursive.lean` — `import Semantics.Relational; import Semantics.RelationalIncremental; import Semantics.StreamElim; import Mathlib.Logic.Function.Iterate`
-12. `RelationalExample.lean` — `import Semantics.Incremental; import Semantics.Relational; import Semantics.RelationalIncremental`
+### Step 1.2.6 — `time_invariant`, `time_invariant_comp`, `lifting_time_invariance`, `lifting_time_invariant`
+```
+def time_invariant (S : Operator a b) := ∀ s, S (delay s) = delay (S s)
+lemma time_invariant_comp (S : Operator a b) : time_invariant S ↔ S ∘ delay = delay ∘ S
+```
+**Adaptation:** `delay` not `z⁻¹`, `simp` for composition
 
-**Верификация**:
-- `lake build` — должно быть успешно (все файлы пустые, только импорты)
-- Ожидаемый результат: `Build completed successfully`
+### Step 1.2.7 — `time_invariant_0_0/t/zpp`, `lift/delay_time_invariant`, `lifting2_time_invariant`
+```
+lemma time_invariant_0_0 (S : Operator a b) (h : time_invariant S) : S 0 0 = 0
+lemma time_invariant_t ... : S (delay s) t = delay (S s) t
+lemma time_invariant_zpp (S : Operator a b) (h : time_invariant S) : S 0 = 0
+```
 
----
+### Step 1.2.8 — `causal` family
+```
+def causal (S : Operator a b) := ∀ (s s' : stream a), ∀ t, agree_upto t s s' → S s t = S s' t
+@[simp] theorem lifting_causal, delay_causal, causal_comp_causal
+lemma causal_respects_agree_upto, causal_to_agree
+```
+**Adaptation:** `omega` for arithmetic bounds
 
-## Phase 1: Core Theory
+### Step 1.2.9 — `causal2`, `causal2_agree`, `causal_uncurry_op_fixed`
+Two-argument causality.
 
-Базовая структура: stream, operators, linearity, differentiation/integration.
+### Step 1.2.10 — `uncurry_op_lifting`, `lifting_lifting2_comp`, `uncurry_op_lifting2`
+**Adaptation:** `funext xy t; simp [uncurry_op]`
 
-### Step 1.1 — `Stream.lean` (~130 lines)
+### Step 1.2.11 — `strict` family
+```
+def strict (S : Operator a b) := ∀ (s s' : stream a), ∀ t, (∀ i < t, s i = s' i) → S s t = S s' t
+theorem strict_unique_zero, strict_causal_to_causal, delay_strict
+theorem causal_strict_strict, strict_causal_strict
+```
 
-**Зависимости**: Step 0.2
+### Step 1.2.12 — `strict_zpp_zero`, `strict_agree_at_next`, `agree_upto_strict_extend`, `delay_succ_upto`
+Helper lemmas for strictness.
 
-**Содержание**:
-1. `def stream (a : Type u) : Type u := Nat → a`
-2. `def agree_upto (n : Nat) (s₁ s₂ : stream a) := ∀ t, t ≤ n → s₁ t = s₂ t`
-3. `instance [Zero a] : Zero (stream a)` + `@[simp] lemma zero_apply`
-4. `lemma agree_refl`, `agree_symm`, `agree_trans`
-5. `theorem agree_everywhere_eq (s s' : stream a) : s = s' ↔ (∀ n, agree_upto n s s')`
-6. `lemma agree_upto_weaken`, `agree_upto_weaken1`
-7. `lemma agree_upto_0 (s s' : stream a) : agree_upto 0 s s' ↔ s 0 = s' 0`
-8. `lemma agree_upto_extend (n : Nat) (s s' : stream a) (heq : agree_upto n s s') (hnext : s n.succ = s' n.succ) : agree_upto n.succ s s'`
-9. `namespace cutting`:
-   - `def cut`, `lemma cut_at_0`, `lemma cut_0`
-   - `theorem cut_cut`, `cut_comm`, `cut_idem`
-   - `theorem agree_upto_cut`, `lemma cut_agree_succ`, `theorem agree_with_cut`
+### Step 1.2.13 — `private nth`, `fix`
+```
+private def nth (F : Operator a a) : Nat → stream a
+  | 0 => F 0
+  | n+1 => F (nth F n)
+def fix (F : Operator a a) : stream a := λ t => nth F t t
+@[simp] lemma nth_0, nth_succ, fix_0
+```
 
-**⚠️ НЕ включать**: `add_apply`, `sub_apply` — для них нет `Add`/`Sub` инстансов в этом файле. Они пойдут в `Linear.lean`.
+### Step 1.2.14 — Fixpoint theorems
+```
+private lemma and_wlog2
+private lemma nth_fix_agree_aux
+theorem fix_eq (F : Operator a a) (hstrict : strict F) : fix F = F (fix F)
+theorem fixpoints_unique ... : α = β
+theorem fix_unique ... : α = fix F
+```
+**Key theorem.** Proof uses `agree_everywhere_eq`, `agree_upto_0`, `strict_unique_zero`, `agree_upto_strict_extend`.
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Stream.lean`
+### Step 1.2.15 — `fix2` section (14 definitions/lemmas)
+```
+def fix2 (F : Operator (stream a) (stream a)) : stream (stream a)
+def causal_nested, def strict2
+theorem strict2_is_causal_nested
+lemma strict2_agree_0, strict2_eq_0
+def agree_upto2, lemma agree_upto2_symm/trans/0/extend/strict_extend
+lemma strict_agree2_at_next
+private lemma nth_fix2_agree_aux
+theorem fix2_eq, agree2_everywhere_eq, fixpoints2_unique, fix2_unique
+```
 
-### Step 1.2 — `Operators.lean` (~460 lines)
-
-**Зависимости**: Step 1.1
-
-**Содержание**:
-1. `@[reducible] def Operator (a b : Type u) : Type u := stream a → stream b`
-2. `@[reducible] def Operator2 (a b c : Type u) : Type u := stream a → stream b → stream c`
-3. `def lifting {a b : Type} (f : a → b) : Operator a b := λ s n => f (s n)` + `prefix:max "↑↑" => lifting`
-4. `def lifting2 {a b c : Type} (f : a → b → c) : Operator2 a b c := λ s1 s2 n => f (s1 n) (s2 n)` + `prefix:max "↑²" => lifting2`
-5. `def sprod`, `instance CoeTC (stream a × stream b) (stream (a × b))`
-6. `def uncurry_op`, `lemma uncurry_op_intro`
-7. `theorem lifting_distributivity`, `lifting_comp`, `lifting2_comp`, `lifting2_comp'`
-8. `def delay : Operator a a := λ s t => if t = 0 then 0 else s (t - 1)` (БЕЗ `z⁻¹` нотации!)
-9. `def time_invariant`, `lemma time_invariant_comp`, `theorem lifting_time_invariance`, `lemma lifting_time_invariant`
-10. `lemma time_invariant_0_0`, `lemma time_invariant_t`, `lemma time_invariant_zpp`, `lemma lift_time_invariant`, `lemma delay_time_invariant`, `theorem lifting2_time_invariant`
-11. `def causal`, `theorem lifting_causal`, `theorem delay_causal`
-12. `theorem causal_comp_causal`, `lemma causal_respects_agree_upto`, `lemma causal_to_agree`
-13. `lemma causal2`, `lemma causal2_agree`, `lemma causal_uncurry_op_fixed`
-14. `theorem uncurry_op_lifting`, `lemma lifting_lifting2_comp`, `lemma uncurry_op_lifting2`
-15. `def strict`, `theorem strict_unique_zero`, `theorem strict_causal_to_causal`, `theorem delay_strict`
-16. `theorem causal_strict_strict`, `theorem strict_causal_strict`
-17. `lemma strict_zpp_zero`, `lemma strict_agree_at_next`, `lemma agree_upto_strict_extend`, `lemma delay_succ_upto`
-18. `private def nth`, `def fix`, `lemma nth_0`, `lemma nth_succ`, `lemma fix_0`
-19. `private lemma nth_fix_agree_aux`, `theorem fix_eq`, `theorem fixpoints_unique`, `theorem fix_unique`
-20. `section fix2`: `def fix2`, `def causal_nested`, `def strict2`, `theorem strict2_is_causal_nested`, `lemma strict2_agree_0`, `lemma strict2_eq_0`, `def agree_upto2`, `lemma agree_upto2_symm`, `agree_upto2_trans`, `agree_upto2_0`, `agree_upto2_extend`, `agree_upto2_strict_extend`, `lemma strict_agree2_at_next`, `private lemma nth_fix2_agree_aux`, `theorem fix2_eq`, `theorem agree2_everywhere_eq`, `theorem fixpoints2_unique`, `theorem fix2_unique`
-21. `theorem lifting_delay_strict2`, `theorem causal_nested_const`, `causal_nested_id`, `causal_nested_comp`, `causal_nested_lifting`
-22. `theorem feedback_ckt_body_strict`, `lemma feedback_ckt_unfold`, `theorem feedback_ckt_causal`
-
-**Верификация**:
-- `lake build` → 0 errors (допустимы unused section variable warnings)
-- `lean_diagnostic_messages Semantics/Operators.lean`
-
-### Step 1.3 — `Linear.lean` (~380 lines)
-
-**Зависимости**: Step 1.2
-
-**Содержание**:
-1. `set_option linter.unusedSectionVars false`
-2. `instance : AddCommGroup (stream a) := by unfold stream; infer_instance`
-3. **КРИТИЧНО**: `@[simp] lemma add_apply (s1 s2 : stream a) (n : Nat) : (s1 + s2) n = s1 n + s2 n := rfl`
-4. **КРИТИЧНО**: `@[simp] lemma sub_apply (s1 s2 : stream a) (n : Nat) : (s1 - s2) n = s1 n - s2 n := rfl`
-5. `def linear (S : Operator a b) := ∀ x y, S (x + y) = S x + S y`
-6. `lemma linear_zero`, `lemma linear_neg`, `lemma linear_sub` — **использовать `ext n; linarith` паттерн (§15.9 портинг-ноутс)**
-7. `theorem lifted_linear`, `def lti`, `lemma lti_operator_zpp`
-8. `def bilinear`, `lemma bilinear_sub_1`, `lemma bilinear_sub_2`
-9. `theorem lifting_bilinear`, `theorem mul_Z_bilinear`, `theorem mul_ring_bilinear`
-10. `def feedback`, `theorem feedback_strict`, `theorem feedback_unfold`
-11. `lemma delay_linear`, `theorem add_linear`
-12. `lemma agree_upto_respects_add`, `agree_upto_respects_sub`
-13. `theorem feedback_time_invariant`, `theorem feedback_causal`
-14. `theorem feedback_linear` — **использовать явные `rw [hlin x y]` в calc (§14 портинг-ноутс)**
-15. `theorem feedback_lti`
-16. `def D : Operator a a := λ s => s - delay s`
-17. `lemma derivative_causal`, `derivative_time_invariant`, `derivative_linear`, `derivative_lti`
-18. `def I : Operator a a := feedback id`
-19. `lemma integral_causal`, `integral_lti`, `integral_time_invariant`, `integral_linear`
-20. `theorem integral_unfold (s : stream a) : I s = s + delay (I s)`
-21. `def sum_vals (s : stream a) : Nat → a`, `lemma sum_vals_0`, `sum_vals_1`, `sum_vals_zero`
-22. `lemma integral_0`, `theorem integral_sum_vals`, `lemma integral_zpp`
-23. `lemma derivative_0`, `theorem derivative_difference_t`, `lemma derivative_zpp`
-24. `lemma add_causal`, `sum_causal`, `sum_causal_nested`
-25. `lemma sum_vals_succ_n`, `theorem derivative_integral`, `theorem integral_derivative`
-26. `theorem derivative_integral_inverse`, `lemma i_d_comp`, `d_i_comp`
-27. `theorem lifting_linear`, `lifting_lti`
-28. `lemma derivative_sprod` — **`funext t; apply Prod.ext`**
-29. `lemma integral_sprod` — **`funext t; apply Prod.ext`**
-30. `lemma integral_lift_comm`, `integral_fst_comm`, `integral_snd_comm`
-
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Linear.lean` → ∅
-- Отдельно проверить через `lean_goal` на строках `derivative_sprod` и `integral_sprod` что после `funext t; apply Prod.ext` цели корректны
+### Step 1.2.16 — `causal_nested_*`, `feedback_ckt_*`
+```
+theorem lifting_delay_strict2
+theorem causal_nested_const/id/comp/lifting
+theorem feedback_ckt_body_strict/unfold/causal
+```
 
 ---
 
-## Phase 2: Incremental
+## Phase 1.3: Linear.lean (22 steps, ~380 lines)
 
-### Step 2.1 — `Incremental.lean` (~580 lines)
+**Port directly from Lean3 `src/linear.lean`**, NOT from dbsp-theory. dbsp-theory proofs for `feedback_time_invariant`, `feedback_linear`, `integral_derivative`, `integral_sprod`, `integral_lift_comm` are **broken**.
 
-**Зависимости**: Step 1.3
+### Step 1.3.1 — `AddCommGroup` instance + `add_apply`, `sub_apply`, `neg_apply`
+```
+instance : AddCommGroup (stream a) := by unfold stream; infer_instance
+@[simp] lemma add_apply, sub_apply, neg_apply
+```
+**⚠️ DO NOT put these in Stream.lean** — `Add`/`Sub`/`Neg` instances don't exist there yet.
 
-**Содержание** (по порядку из оригинального `incremental.lean`):
-1. `variable {a b c : Type} [AddCommGroup a] [AddCommGroup b] [AddCommGroup c]`
-2. `def incremental (Q : Operator a b) : Operator a b := λ s => D (Q (I s))` + `postfix:max "^Δ" => incremental`
-3. `def incremental2 (Q : Operator2 a b c) : Operator2 a b c := λ s1 s2 => D (Q (I s1) (I s2))` + `postfix:max "^Δ2" => incremental2`
-4. `lemma incremental_unfold`, `lemma incremental2_unfold`
-5. `private def incremental_inv`, `theorem incremental_inversion_l`, `incremental_inversion_r`, `incremental_bijection`
-6. `theorem delay_invariance`, `integral_invariance`, `derivative_invariance`
-7. `theorem integrate_push`, `derivative_push`, `I_push`, `D_push`, `D_push2`
-8. `theorem chain_incremental`, `incremental_comp`, `add_incremental`
-9. `lemma cycle_body_strict`, `cycle_body_integral_strict`, `cycle_body_incremental_strict`
-10. `theorem cycle_incremental`
-11. `lemma incremental_sprod`, `theorem lifting_cycle_body_strict2`
-12. `lemma sum_vals_nested`, `integral_lift_time_invariant`, `lift_integral_lift_time_invariant`
-13. `lemma lifting_delay_linear`, `integral_causal_nested'`, `integral_causal_nested`, `derivative_causal_nested`
-14. `lemma cycle_body_strict2`, `cycle_body_incremental_strict2`
-15. `theorem lifting_cycle`, `theorem cycle2_incremental`
-16. `theorem lti_incremental`, `I_incremental`, `D_incremental`, `delay_lti`, `delay_incremental`
-17. `lemma sprod_time_invariant`, `time_invariant_map_fst`, `time_invariant_map_snd`, `theorem time_invariant2`
-18. `theorem causal_incremental`, `causal_incremental2`, `causal_nested_incremental`
-19. `theorem causal_nested_lifting2`, `causal_nested_lifting2_incremental`
-20. `theorem causal_lifting2`, `causal_lifting2_incremental`
-21. `lemma lifting2_sum`, `theorem lifting2_incremental_sum`
-22. `lemma lifting2_incremental_comp`, `lifting2_incremental_comp_1'`, `lifting2_incremental_comp_1`, `lifting2_incremental_comp_2`
-23. `lemma incremental_id`, `incremental_id'`
-24. `section bilinear`: `def times_incremental`, `theorem bilinear_incremental` — **20-строчный `calc` блок**
-25. `theorem bilinear_incremental_forward_proof`, `theorem bilinear_incremental_short_paper_proof`
-26. `attribute [irreducible] incremental incremental2`
+### Step 1.3.2 — `linear`, `linear_add`, `linear_zero`
+```
+def linear (S : Operator a b) := ∀ x y, S (x + y) = S x + S y
+lemma linear_add, linear_zero
+```
+**`linear_zero`**: Lean3 uses `simp at h0, apply h0`. In Lean4: `h0 := h 0 0; simp at h0; apply h0`. The `simp` reduces `0+0=0` and gives `S 0 = S 0 + S 0`. Then the goal `S 0 = 0` follows by `apply add_left_eq_self.mp` or equivalent.
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Incremental.lean`
-- Отдельно проверить `lean_goal` на строке `bilinear_incremental` — каждая ветка `calc` должна закрываться ровно одним тактиком
+### Step 1.3.3 — `linear_neg`, `linear_sub`, `lifted_linear`
+**`linear_neg`**: Lean3 uses `add_eq_zero_iff_eq_neg.mp`. In Lean4 this lemma exists in `Mathlib/Algebra/GroupPower`. Alternative: explicit `calc`.
 
----
+### Step 1.3.4 — `lti`, `lti_operator_zpp`, `bilinear`, `bilinear_sub_1/2`
+```
+def lti (S : Operator a b) := linear S ∧ time_invariant S
+def bilinear {α β γ : Type u} [AddCommGroup α] [AddCommGroup β] [AddCommGroup γ] (f : α → β → γ)
+```
 
-## Phase 3: Z-Sets
+### Step 1.3.5 — `lifting_bilinear`, `mul_Z_bilinear`, `mul_ring_bilinear`
 
-### Step 3.1 — `ZSet.lean` (~350 lines, упрощён благодаря Finsupp)
+### Step 1.3.6 — `feedback`, `feedback_strict`, `feedback_unfold`
+```
+def feedback (S : Operator a a) : Operator a a := λ s => fix (λ α => S (s + delay α))
+```
+**`feedback_strict`**: uses `feedback_ckt_body_strict` from Operators.
 
-**Зависимости**: None (не зависит от Phase 1-2, зависит только от mathlib)
+### Step 1.3.7 — `delay_linear`, `add_linear`, `agree_upto_respects_add/sub`
+`delay_linear`: `split_ifs <;> simp`. `add_linear`: `abel`.
 
-**Содержание**:
-1. `import Mathlib.Data.Finsupp.Basic; import Mathlib.Data.Int.Basic; import Mathlib.Data.Finset.Basic; import Mathlib.Tactic`
-2. `noncomputable section`
-3. `abbrev zset (A : Type) [DecidableEq A] := A →₀ ℤ` + `notation "Z[" T "]" => zset T`
-4. `namespace zset`
-5. `instance : AddCommGroup Z[A] := by infer_instance`
-6. `instance : FunLike Z[A] A (λ _ => ℤ) := inferInstance`
-7. `@[simp] lemma add_apply`, `sub_apply`, `neg_apply` — они уже есть у Finsupp, но можно переопределить для удобства
-8. `protected def empty`, `instance : EmptyCollection Z[A]`
-9. `protected def single`, `instance : Singleton A Z[A]`
-10. `protected def insert`, `instance : Insert A Z[A]`
-11. `@[simp] lemma emptyc_apply`, `single_apply`, `insert_apply`
-12. `instance : PartialOrder Z[A]` — **определяем сами, конфликта нет (§1.6 портинг-ноутс)**
-13. `instance : Membership A Z[A]`, `lemma elem_eq`, `lemma elem_mp`, `lemma not_elem_mp`
-14. `protected def from_set`, `@[simp] lemma from_set_0`, `from_set_apply`, `from_set_support`
-15. `protected def to_set`, `lemma elem_to_set`, `elem_from_set`, `to_from_set`
-16. `def is_set`, `is_bag`, `fun_positive`, `fun_positive2`
-17. `lemma is_set_or`, `is_set_0`, `set_is_bag`
-18. `lemma elem_single`, `support_single`
-19. `def distinct`, `@[simp] lemma distinct_apply`
-20. `section sum_linear`: теперь НЕ НУЖЕН — заменён `Finsupp.sum_add_index`. **Пропускаем**.
-21. `section flatmap`:
-    - `def flatmap (f : A → Z[B]) (m : Z[A]) : Z[B] := Finsupp.sum m (λ a n => n • f a)` — **одна строка!**
-    - `lemma flatmap_0`, `theorem flatmap_linear` — **через `Finsupp.sum_add_index` (§1.4 портинг-ноутс)**
-    - `lemma flatmap_from_set_card`, `map_from_set_card`
-22. `section map`:
-    - `protected def map (f : A → B) (m : Z[A]) : Z[B] := flatmap (λ a => {f a}) m`
-    - `lemma flatmap_map_at`, `map_apply`, `theorem map_linear`
-    - `lemma map_is_card`
-    - `namespace finset`: `lemma sum_nonneg`, `sum_pos` — **только если не найдены в mathlib; иначе использовать `Finsupp.sum_nonneg`/`sum_pos` (§15.5 портинг-ноутс)**
-    - `lemma map_at_nonneg`, `map_at_pos`
-23. `end zset`
+### Step 1.3.8 — `feedback_time_invariant` ⚠️ PORT FROM LEAN3
+Lean3 proof:
+```lean3
+  rw feedback_unfold, rw<- delay_linear, rw hti, apply delay_succ_upto,
+  have h : s + feedback S (delay s) ==n== s + delay (feedback S s) := by
+    apply agree_upto_respects_add, reflexivity, assumption,
+  have heq := causal_respects_agree_upto _ hcausal _ _ _ h,
+  transitivity, assumption, rw<- (feedback_unfold _ hcausal s),
+```
+**NOT the dbsp-theory version!** dbsp-theory rewrote this incorrectly with `feedback_unfold`, `delay_succ`, `congrArg`.
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/ZSet.lean`
-- Отдельно проверить `lean_goal` на `flatmap_linear` — должно быть тривиально через `Finsupp.sum_add_index`
+### Step 1.3.9 — `feedback_causal`
+Standard induction on `n` with `feedback_unfold`, `agree_upto_respects_add`, `delay_succ_upto`.
 
----
+### Step 1.3.10 — `feedback_linear` ⚠️ PORT FROM LEAN3
+Lean3 uses `conv_lhs` + `repeat { rw hlin <|> rw delay_linear }` + `abel`.
+```lean3
+  symm, apply fix_unique, apply feedback_strict hcausal,
+  conv_lhs { rw [feedback_unfold _ hcausal s1, feedback_unfold _ hcausal s2] },
+  repeat { rw hlin <|> rw delay_linear }, abel,
+```
+In Lean4: `symm; apply fix_unique; · apply feedback_strict hcausal; · conv => lhs; ...`.
 
-## Phase 4: Relational Operators
+### Step 1.3.11 — `feedback_lti`
+Trivial from steps 1.3.10 + 1.3.8.
 
-### Step 4.1 — `Relational.lean` (~350 lines)
+### Step 1.3.12 — `D`, derivative properties
+```
+def D : Operator a a := λ s => s - delay s
+lemma derivative_causal, derivative_time_invariant, derivative_linear, derivative_lti
+```
+**`derivative_linear`**: Lean3 uses `funext s, simp, repeat rw delay_linear, abel, simp, rw add_comm`.
 
-**Зависимости**: Step 3.1, Step 1.3
+### Step 1.3.13 — `I`, `id_causal/time_invariant/lti`, `integral_causal/lti`
+```
+def I : Operator a a := feedback id
+private lemma id_causal, id_time_invariant, id_lti
+lemma integral_causal, integral_lti
+```
 
-**Содержание**:
-1. `import Semantics.ZSet; import Semantics.Linear; open zset`
-2. `lemma distinct_is_set`, `distinct_is_bag`, `distinct_set_id`, `distinct_set_simp`, `distinct_bag_simp`, `distinct_elem`, `distinct_pos`, `distinct_0`
-3. `def query (A B : Type) := Operator Z[A] Z[B]`
-4. `def union`, `instance HasUnion`, `lemma union_eq`, `union_apply`, `theorem union_ok`, `union_pos`
-5. `theorem map_ok`, `map_pos`
-6. `section filter`: `def filter`, `lemma filter_support`, `filter_apply`, `theorem filter_ok`, `filter_linear`, `filter_pos`, `filter_0`
-7. `section product`: `def product`, `product_apply`, `theorem product_ok`, `product_bilinear`, `product_pos`, `product_0`
-8. `section equi_join`: `def equi_join`, `equi_join_apply`, `equi_join_bilinear`, `equi_join_pos`, `equi_join_0_l`, `equi_join_0_r`
-9. `def intersect`, `instance HasInter`, `intersect_apply`, `intersect_0`, `intersect_support`, `theorem intersect_ok`, `intersect_pos`, `intersect_bilinear`
-10. `def difference`, `theorem difference_ok`
-11. `section group_by`: `def group_by`, `group_by_apply`, `group_by_support`, `elem_group_by`, `group_by_linear`
-12. `lemma filter_distinct_comm`, `theorem product_distinct_comm`, `join_distinct_comm`, `intersect_distinct_comm`
-13. `lemma map_at_distinct_none`, `theorem map_inj_distinct_comm`
-14. `lemma distinct_idem`, `theorem filter_distinct_dedup`, `map_distinct_dedup`
-15. `theorem add_distinct_dedup`, `product_distinct_dedup`, `join_distinct_dedup`, `intersect_distinct_dedup`
+### Step 1.3.14 — `integral_time_invariant/linear`, `integral_unfold`
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Relational.lean`
+### Step 1.3.15 — `sum_vals`, helpers, `integral_0`, `integral_sum_vals`, `integral_zpp`
+```
+def sum_vals (s : stream a) : Nat → a
+  | 0 => 0
+  | n+1 => s n + sum_vals s n
+```
 
-### Step 4.2 — `RelationalIncremental.lean` (~120 lines)
+### Step 1.3.16 — `derivative_0/difference_t/zpp`, `add_causal`, `sum_causal[_nested]`
 
-**Зависимости**: Step 4.1, Step 2.1
+### Step 1.3.17 — `sum_vals_succ_n`, `derivative_integral`
+`sum_vals_succ_n`: induction on `t` using `derivative_difference_t`.
+`derivative_integral`: `funext t; rw [integral_sum_vals, sum_vals_succ_n]`.
 
-**Содержание**:
-1. `import Semantics.Relational; import Semantics.Incremental; open zset`
-2. `def distinct_H_at`, `def distinct_H`, `lemma distinct_H_apply`
-3. `def distinct_incremental`, `theorem distinct_incremental_ok`
-4. `lemma flatmap_incremental`, `map_incremental`, `lifting_map_incremental`, `map_incremental_unfolded`
-5. `theorem equi_join_incremental` — использует `bilinear_incremental`
-6. `lemma filter_incremental`
+### Step 1.3.18 — `integral_derivative` ⚠️ PORT FROM LEAN3
+Lean3:
+```lean3
+  calc I s - delay (I s) = s + delay (I s) - delay (I s) : by { congr', apply integral_unfold }
+  ... = s : by { rw add_sub_cancel }
+```
+In Lean4: `unfold D; calc ... := by rw [integral_unfold]; ... := by simp`.
+**NOT** the `rw` + `simp [sub_apply, add_apply, delay]` from dbsp-theory.
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/RelationalIncremental.lean`
+### Step 1.3.19 — `derivative_integral_inverse`, `i_d_comp`, `d_i_comp`
+
+### Step 1.3.20 — `lifting_linear`, `lifting_lti`
+
+### Step 1.3.21 — `derivative_sprod`, `integral_sprod` ⚠️ PORT FROM LEAN3
+**`derivative_sprod`** (Lean3):
+```lean3
+  funext t, simp,
+  by_cases (t = 0), { subst t, simp },
+  { repeat { rw derivative_difference_t }; try { omega }, simp }
+```
+In Lean4: `by_cases h : t = 0; · subst t; simp; · have hpos : 0 < t := by omega; simp [D, sprod_apply, sub_apply, delay, h, hpos.ne.symm]`
+
+**`integral_sprod`** (Lean3):
+```lean3
+  funext t, simp, repeat { rw integral_sum_vals }, simp,
+  induction t, { simp }, { simp, rw t_ih, refl }
+```
+
+### Step 1.3.22 — `integral_lift_comm`, `integral_fst/snd_comm` ⚠️ PORT FROM LEAN3
+**`integral_lift_comm`** (Lean3):
+```lean3
+  funext t, simp, repeat { rw integral_sum_vals },
+  induction t, { simp }, { simp at t_ih ⊢, rw [hlin, t_ih] }
+```
 
 ---
 
-## Phase 5: Advanced Features
+## Phase 1.4: Incremental.lean (~580 lines)
 
-### Step 5.1 — `StreamElim.lean` (~130 lines)
+Port from `src/incremental.lean`. Each step ≈ one theorem.
 
-**Зависимости**: Step 1.3, Step 2.1
+### Step 1.4.1 — `incremental`, `incremental2`, notations `^Δ`, `^Δ2`
+```
+def incremental (Q : Operator a b) : Operator a b := λ s => D (Q (I s))
+postfix:max "^Δ" => incremental
+def incremental2 (Q : Operator2 a b c) : Operator2 a b c := λ s1 s2 => D (Q (I s1) (I s2))
+postfix:max "^Δ2" => incremental2
+```
 
-**Содержание**:
-1. `import Semantics.Stream; import Semantics.Linear; import Semantics.Incremental`
-2. `section zero`: `def δ0`, `lemma δ0_apply`, `δ0_0`, `def zero_after`, `lemma zero_after_ge`, `def δ0_zero_after`
-3. `def drop (k : ℕ) (s : stream a) : stream a := λ n => s (k + n)`, `lemma sum_vals_split`
-4. `lemma sum_vals_zero_ge`, `sum_vals_eq_helper`, `sum_vals_eq`
-5. `noncomputable def stream_elim (s : stream a) : a := if h : ∃ n, zero_after s n then sum_vals s (Classical.choose h) else 0`
-6. `notation "∫ " => stream_elim`
-7. `lemma stream_elim_zero_after (s : stream a) (n : ℕ) (pf : zero_after s n) : ∫ s = sum_vals s n`
-8. `@[simp] lemma stream_elim_0`, `theorem stream_elim_delta`, `theorem delta_linear`
-9. `@[simp] lemma delta_incremental`
-10. `lemma sum_vals_linear`, `sum_zero_after`, `sub_zero_after`, `theorem stream_elim_linear`
-11. `lemma stream_elim_time_invariant`
-12. `lemma integral_zero`, `integral_nested_unfold`, `integral_zero'`
-13. `example {a: Type} [add_comm_group a] : true` — блок с незавершённым `stream_elim_incremental` — **пропускаем** (в оригинале не доказано)
-14. `lemma integral_delta`, `@[simp] lemma integral_delta_apply`
-15. `lemma nested_zpp`
+### Step 1.4.2 — `incremental_unfold`, `incremental2_unfold`
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/StreamElim.lean`
-
-### Step 5.2 — `Circuits.lean` (~300 lines)
-
-**Зависимости**: Step 1.2, Step 1.3, Step 5.1, Step 2.1
-
-**Содержание**:
-1. `import Semantics.Operators; import Semantics.Linear; import Semantics.StreamElim; import Semantics.Incremental`
-2. `namespace ckt`, `section ckts`
-3. `parameter (Func : ...)`, `parameter (Func_denote : ...)`
-4. `inductive ckt : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type 1` — 8 конструкторов
-5. `def denote` — **через `match c with`** (не `induction`!) (§15.3 портинг-ноутс)
-6. `def equiv (f1 f2 : ckt a b) := denote f1 = denote f2`, `infix " === " => equiv`
-7. `lemma equiv_refl`, `equiv_symm`, `equiv_trans`
-8. `@[simp] lemma denote_seq`, `denote_par`, `denote_delay`, `denote_derivative`, `denote_incremental`, `denote_integral`, `denote_lifting`, `denote_feedback`
-9. `def ckt_causal` — **induction по ckt**
-10. `def is_strict` — возвращает `{b : bool // b → strict (denote f)}` (или `Subtype`)
-11. `section recursive_opt`: `def recursive_opt`, `lemma recursive_opt_seq`, `recursive_opt_par`, `recursive_opt_feedback`, `recursive_opt_incremental`, `lemma opt_or_else_ok`, `theorem recursive_opt_ok`
-12. `section incrementalize`: `parameters (is_linear ...) (is_linear_ok ...)`, `def incrementalize`, `@[simp] lemma incrementalize_*`, `theorem incrementalize_ok`
-
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Circuits.lean`
-- Отдельно проверить `lean_goal` на `denote` — все 8 cases должны typecheck
-- Отдельно проверить `ckt_causal` — induction должен работать без `unfreezingI`
-
-### Step 5.3 — `Aggregation.lean` (~70 lines)
-
-**Зависимости**: Step 4.1
-
-**Содержание**:
-1. `import Semantics.Relational; open zset`
-2. `section count`: `def count (m : Z[a]) : ℤ := Finsupp.sum m (λ _ n => n)`, `def count' : Z[a] → Z[ℤ] := λ m => {count m}`
-3. `theorem count_ok`, `theorem count_linear` — **через `Finsupp.sum_add_index`**
-4. `theorem count'_ok`
-5. `namespace zset`:
-   - `protected def sum (m : Z[ℚ]) : ℚ := Finset.sum m.support (λ a => a * m a)`
-   - `def sum' : Z[ℚ] → Z[ℚ] := λ m => {zset.sum m}`
-   - `theorem sum_ok`, `sum_linear`
-   - `theorem sum'_ok`
-
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Aggregation.lean`
-
-### Step 5.4 — `Recursive.lean` (~100 lines)
-
-**Зависимости**: Step 4.1, Step 4.2, Step 5.1
-
-**Содержание**:
-1. `import Semantics.Relational; import Semantics.RelationalIncremental; import Semantics.StreamElim; import Mathlib.Logic.Function.Iterate; open zset`
-2. `section recursion`:
-   - `private def approxs : stream Z[a] := fix (λ (o : stream Z[a]), ↑↑R (delay o))`
-   - `lemma approxs_unfold`, `lemma approxs_apply` — **использует `Function.Commute.iterate_self` (§4 портинг-ноутс)**
-   - `lemma approxs_unfold_succ`
-   - `private lemma eq_succ_is_fixpoint`
-   - `lemma derivative_approx_almost_zero`
-   - `noncomputable def recursive_fixpoint : Z[a] := ∫ (D (approxs R))`
-   - `theorem recursive_fixpoint_ok`
-3. `section seminaive`:
-   - `noncomputable def naive : Z[b] → Z[a] := λ i => ∫ (D (fix (λ (o : stream Z[a]), ↑²R (I (δ0 i)) (delay o))))`
-   - `noncomputable def seminaive : Z[b] → Z[a] := λ i => ∫ (fix (λ (o : stream Z[a]), ↑²R^Δ2 (δ0 i) (delay o)))`
-   - `local attribute [reducible] incremental`
-   - `theorem seminaive_equiv`, `theorem naive_ok`, `theorem seminaive_ok`
-
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/Recursive.lean`
-
----
-
-## Phase 6: Integration
-
-### Step 6.1 — `RelationalExample.lean` (~200 lines)
-
-**Зависимости**: Step 2.1, Step 4.1, Step 4.2
-
-**Содержание**:
-1. `import Semantics.Incremental; import Semantics.Relational; import Semantics.RelationalIncremental; open zset`
-2. `class schema`, `class schema_ok`
-3. `section instances`: `attribute [instance] i1 i2 ...`
-4. `def t1`, `def t2`, `def V`
-5. `def pos_equiv`, `def pos_equiv2`, `infix " =≤= " => pos_equiv`, `infix " =≤2= " => pos_equiv2`
-6. `def same`, `lemma same_def`, `local attribute [irreducible] same`
-7. `lemma same_intro`, `lemma same_elim`, `infix " === " => same`
-8. `structure sig (A : Type) (p : A → Prop) := (witness : A) (pf : p witness)`
-9. `def t1_opt_goal`, `def t1_opt`, `def t1_opt_ok`
-10. `def t2_opt_goal`, `def t2_opt := ...`, `def t2_opt_ok := ...`
-11. `def v_opt_goal`, `def Vopt`, `lemma v_opt_ok : V S =≤2= Vopt S`
-12. `lemma v_lifted`
-13. `def VΔ1`, `lemma VΔ1_ok`
-14. `def VΔ`, `theorem VΔ_ok`
-
-**Верификация**:
-- `lake build` → 0 errors
-- `lean_diagnostic_messages Semantics/RelationalExample.lean`
-
-### Step 6.2 — `DBSP.lean` umbrella import
-
-**Действие**: создать `Semantics/DBSP.lean` с импортами всех модулей:
+### Step 1.4.3 — `prove_incremental` macro
 ```lean4
-import Semantics.Stream
-import Semantics.Operators
-import Semantics.Linear
-import Semantics.Incremental
-import Semantics.ZSet
-import Semantics.Relational
-import Semantics.RelationalIncremental
-import Semantics.StreamElim
-import Semantics.Circuits
-import Semantics.Aggregation
-import Semantics.Recursive
-import Semantics.RelationalExample
+macro "prove_incremental" : tactic =>
+  `(tactic| (unfold incremental incremental2; funext; simp))
 ```
 
-**Верификация**:
-- `lake build` → 0 errors (все файлы должны перекомпилироваться без ошибок)
+### Step 1.4.4 — `incremental_inv`, `incremental_inversion_l/r`, `incremental_bijection`
+Bijection between `Q` and `Q^Δ`.
 
-### Step 6.3 — Final integration test
+### Step 1.4.5 — `delay_invariance`, `integral_invariance`, `derivative_invariance`
+Proved via `prove_incremental` or explicit `simpa`.
 
-**Действие**: обновить `Main.lean`:
-```lean4
-import Semantics.DBSP
+### Step 1.4.6 — Push lemmas: `integrate_push`, `derivative_push`, `I_push`, `D_push`, `D_push2`
 
-def main : IO Unit :=
-  IO.println "DBSP theory ported successfully"
-```
+### Step 1.4.7 — `chain_incremental`, `incremental_comp`, `add_incremental`
+`add_incremental` needs `rw derivative_linear` after `prove_incremental`.
 
-**Верификация**:
-- `lake build` → 0 errors
-- `lake exec semantics` — должен напечатать сообщение
+### Step 1.4.8 — Cycle strictness: `cycle_body_strict`, `cycle_body_integral_strict`, `cycle_body_incremental_strict`
+
+### Step 1.4.9 — `cycle_incremental`
+Key theorem: incrementalization commutes with fixpoint cycles.
+
+### Step 1.4.10 — `incremental_sprod`, `lifting_cycle_body_strict2`
+
+### Step 1.4.11 — Nested stream helpers: `sum_vals_nested`, `integral_lift_time_invariant`, `lift_integral_lift_time_invariant`
+
+### Step 1.4.12 — `lifting_delay_linear`, `integral_causal_nested'`, `integral_causal_nested`, `derivative_causal_nested`
+
+### Step 1.4.13 — `cycle_body_strict2`, `cycle_body_incremental_strict2`
+
+### Step 1.4.14 — `lifting_cycle`, `cycle2_incremental`
+
+### Step 1.4.15 — LTI and causality: `lti_incremental`, `I/D/delay_incremental`, `delay_lti`
+
+### Step 1.4.16 — `sprod_time_invariant`, `time_invariant_map_fst/snd`, `time_invariant2`
+
+### Step 1.4.17 — `causal_incremental`, `causal_incremental2`, `causal_nested_incremental`
+
+### Step 1.4.18 — `causal_nested_lifting2[_incremental]`, `causal_lifting2[_incremental]`
+
+### Step 1.4.19 — `lifting2_sum`, `lifting2_incremental_sum`
+
+### Step 1.4.20 — `lifting2_incremental_comp` family (5 lemmas)
+
+### Step 1.4.21 — `incremental_id`, `incremental_id'`
+
+### Step 1.4.22 — `times_incremental`, `bilinear_incremental` (20-line calc block)
+**⚠️ Critical**: `calc` block ports directly with `:=` syntax. `abel` works on `AddCommGroup (stream a)`.
+
+### Step 1.4.23 — `bilinear_incremental_forward_proof`, `bilinear_incremental_short_paper_proof`
+
+### Step 1.4.24 — `attribute [irreducible] incremental incremental2`
 
 ---
 
-## Сводная таблица шагов
+## Phase 3: ZSet.lean (~350 lines)
 
-| Step | File | ~Lines | Depends on | Ключевой риск |
-|------|------|--------|------------|---------------|
-| 0.1 | lakefile.toml | — | — | mathlib download |
-| 0.2 | 12 empty files | — | 0.1 | import paths correct |
-| 1.1 | Stream.lean | ~130 | 0.2 | — |
-| 1.2 | Operators.lean | ~460 | 1.1 | unused section vars warnings |
-| 1.3 | Linear.lean | ~380 | 1.2 | add_apply placement, sprod proofs, feedback_linear calc |
-| 2.1 | Incremental.lean | ~580 | 1.3 | bilinear_incremental calc block, cycle_incremental |
-| 3.1 | ZSet.lean | ~350 | — | abbrev vs def, noncomputable, SMul ℤ, PartialOrder |
-| 4.1 | Relational.lean | ~350 | 3.1, 1.3 | flatmap_linear, map_linear |
-| 4.2 | RelationalIncremental.lean | ~120 | 4.1, 2.1 | equi_join_incremental |
-| 5.1 | StreamElim.lean | ~130 | 1.3, 2.1 | Classical.choose, sum_vals_eq |
-| 5.2 | Circuits.lean | ~300 | 1.2, 1.3, 5.1, 2.1 | match ckt, denote typecheck |
-| 5.3 | Aggregation.lean | ~70 | 4.1 | Finset.sum vs Finsupp.sum |
-| 5.4 | Recursive.lean | ~100 | 4.1, 4.2, 5.1 | Function.Commute.iterate_self |
-| 6.1 | RelationalExample.lean | ~200 | 2.1, 4.1, 4.2 | pos_equiv/same/equiv interplay |
-| 6.2 | DBSP.lean | 12 | all | import order |
-| 6.3 | Main.lean | 5 | 6.2 | lake exec |
-| | **TOTAL** | **~3180** | | |
+Port from `src/zset.lean`. Uses `Finsupp` (simplified from `DFinsupp`).
+
+---
+
+## Phase 4: Relational.lean + RelationalIncremental.lean
+
+---
+
+## Phase 5: StreamElim, Circuits, Aggregation, Recursive
+
+---
+
+## Phase 6: RelationalExample + DBSP.lean + Main.lean
+
+---
+
+## Summary table
+
+| File | Steps | ~Lines | Source | Key risk |
+|------|-------|--------|--------|----------|
+| Stream.lean | 8 | ~130 | `src/stream.lean` | — |
+| Operators.lean | 16 | ~460 | `src/operators.lean` | `delay` not `z⁻¹`; `nth` private |
+| Linear.lean | 22 | ~380 | `src/linear.lean` ⚠️ NOT dbsp-theory | `feedback_time_invariant`, `feedback_linear`, `integral_derivative`, `_sprod`, `_lift_comm` proofs |
+| Incremental.lean | 24 | ~580 | `src/incremental.lean` | `bilinear_incremental` calc, `cycle_incremental` |
+| ZSet.lean | — | ~350 | `src/zset.lean` → Finsupp | `abbrev` vs `def`, noncomputable |
+| + 7 more files | — | ~1280 | respective Lean3 sources | — |
+| **TOTAL** | **~70+** | **~3180** | **Lean3 direct** | |
+
+## CRITICAL: Lessons from dbsp-theory failure
+
+1. **DO NOT copy dbsp-theory** — it has ~20 proof bugs in Linear.lean
+2. **Proofs to port directly from Lean3** (not dbsp-theory):
+   - `linear_zero`: `simp at h0, apply h0`
+   - `linear_neg`: `add_eq_zero_iff_eq_neg.mp`
+   - `feedback_time_invariant`: `agree_upto_respects_add` + `causal_respects_agree_upto` + `delay_linear`
+   - `feedback_linear`: `conv_lhs` + `repeat { rw hlin <|> rw delay_linear }` + `abel`
+   - `integral_derivative`: `calc ... := by rw [integral_unfold]; ... := by simp`
+   - `derivative_sprod`: `by_cases t = 0; subst t; simp; ...`
+   - `integral_sprod`: `repeat { rw integral_sum_vals }; simp; induction t`
+   - `integral_lift_comm`: `rw [integral_sum_vals, integral_sum_vals]; induction t`
+3. `delay` not `z⁻¹` — Lean4 `⁻¹` conflicts with group inverses
+4. `add_apply`/`sub_apply`/`neg_apply` in Linear.lean, NOT Stream.lean
+5. Build after EVERY step — catch errors immediately

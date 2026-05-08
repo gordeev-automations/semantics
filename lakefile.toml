@@ -8,3 +8,8 @@ name = "Semantics"
 [[lean_exe]]
 name = "semantics"
 root = "Main"
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.29.1"
