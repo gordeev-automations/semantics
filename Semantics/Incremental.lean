@@ -32,3 +32,35 @@ theorem incremental_bijection : Function.Bijective (@incremental a _ b _) := by
   constructor
   · apply Function.LeftInverse.injective incremental_inversion_r
   · apply Function.RightInverse.surjective incremental_inversion_l
+
+macro "prove_incremental" : tactic =>
+  `(tactic| (
+    try unfold incremental
+    try unfold incremental2
+    funext
+    simp
+  ))
+
+theorem delay_invariance : incremental (@delay a _) = delay := by
+  funext s; rw [incremental_unfold, derivative_time_invariant]; simp
+
+theorem integral_invariance : incremental (@I a _) = I := by
+  prove_incremental
+
+theorem derivative_invariance : incremental (@D a _) = D := by
+  prove_incremental
+
+theorem integrate_push (Q : Operator a b) : Q ∘ I = I ∘ Q^Δ := by
+  prove_incremental
+
+theorem derivative_push (Q : Operator a b) : D ∘ Q = Q^Δ ∘ D := by
+  prove_incremental
+
+theorem I_push (Q : Operator a b) (s : stream a) : Q (I s) = I (Q^Δ s) := by
+  prove_incremental
+
+theorem D_push (Q : Operator a b) (s : stream a) : D (Q s) = Q^Δ (D s) := by
+  prove_incremental
+
+theorem D_push2 (Q : Operator2 a b c) (s1 : stream a) (s2 : stream b) : D (Q s1 s2) = Q^Δ2 (D s1) (D s2) := by
+  prove_incremental
