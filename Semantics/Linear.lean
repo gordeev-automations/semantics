@@ -196,3 +196,116 @@ theorem feedback_lti (S : Operator a a) (hcausal : causal S) (hlti : lti S) : lt
   constructor
   · apply feedback_linear S hcausal hlti
   · apply feedback_time_invariant S hcausal hlti.2
+
+/-- The derivative operator `D`. `(D s)(t) = s(t) - s(t - 1)`, with `(D s)(0) = s(0)`. -/
+def D : Operator a a := λ s => s - delay s
+
+@[simp]
+lemma derivative_causal : causal (@D a _) := by
+  rw [causal_to_agree]; unfold D
+  intro s s' t hagree
+  apply agree_upto_respects_sub s (delay s) s' (delay s') t
+  · exact hagree
+  · apply agree_upto_weaken1 t
+    apply delay_succ_upto; exact hagree
+
+lemma derivative_time_invariant : time_invariant (@D a _) := by
+  unfold time_invariant D; intro s
+  rw [linear_sub delay_linear]
+
+lemma derivative_linear : linear (@D a _) := by
+  intro s1 s2; unfold D; ext n
+  simp [sub_apply, add_apply, delay]
+  split_ifs with h
+  · simp
+  · abel
+
+lemma derivative_lti : lti (@D a _) := ⟨derivative_linear, derivative_time_invariant⟩
+
+/-- The integral operator `I`. Takes a stream of changes and computes the sum. -/
+def I : Operator a a := feedback id
+
+private lemma id_causal : causal (@id (stream a)) := by
+  intro s s' t heq; apply heq t; omega
+
+private lemma id_time_invariant : time_invariant (@id (stream a)) := by
+  unfold time_invariant; simp
+
+private lemma id_lti : lti (@id (stream a)) :=
+  ⟨by intro s1 s2; simp, id_time_invariant⟩
+
+@[simp]
+lemma integral_causal : causal (@I a _) :=
+  feedback_causal _ id_causal
+
+theorem integral_lti : lti (@I a _) :=
+  feedback_lti _ id_causal id_lti
+
+theorem integral_time_invariant : time_invariant (@I a _) := integral_lti.2
+theorem integral_linear : linear (@I a _) := integral_lti.1
+
+theorem integral_unfold (s : stream a) : I s = s + delay (I s) := by
+  unfold I; apply feedback_unfold _ id_causal
+
+/-- The sum of `s[0] .. s[n-1]`. Closed form of the integral operator (offset by 1). -/
+def sum_vals (s : stream a) : Nat → a
+  | 0 => 0
+  | n+1 => s n + sum_vals s n
+
+@[simp] lemma sum_vals_0 (s : stream a) : sum_vals s 0 = 0 := rfl
+@[simp] lemma sum_vals_1 (s : stream a) : sum_vals s 1 = s 0 := by unfold sum_vals; simp
+
+lemma sum_vals_zero (s : stream a) (hz : ∀ n, s n = 0) (n : Nat) : sum_vals s n = 0 := by
+  induction n with
+  | zero => simp
+  | succ n ih => simp [sum_vals, hz, ih]
+
+@[simp]
+lemma integral_0 (s : stream a) : I s 0 = s 0 := by
+  rw [integral_unfold]; simp [add_apply, delay]
+
+theorem integral_sum_vals (s : stream a) (n : Nat) : I s n = sum_vals s n.succ := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      rw [integral_unfold, add_apply]
+      simp [delay, sum_vals, ih]
+
+@[simp]
+lemma integral_zpp : I (0 : stream a) = 0 := by
+  ext t; rw [integral_sum_vals]; apply sum_vals_zero; simp
+
+@[simp]
+lemma derivative_0 (s : stream a) : D s 0 = s 0 := by unfold D; simp [sub_apply, delay]
+
+theorem derivative_difference_t (s : stream a) (t : Nat) (h : 0 < t) : D s t = s t - s (t - 1) := by
+  unfold D delay
+  simp [sub_apply, h.ne.symm]
+
+@[simp]
+lemma derivative_zpp : D (0 : stream a) = 0 := by
+  ext t; unfold D; simp [sub_apply, zero_apply]
+
+lemma add_causal : causal (uncurry_op (fun (x y : stream a) => x + y)) := by
+  intro s s' n heq; unfold uncurry_op
+  simp [add_apply, lifting]
+  have h := heq n (by omega); rw [h]
+
+lemma sum_causal (f g : Operator a b) (hf : causal f) (hg : causal g) : causal (λ x => f x + g x) := by
+  intro s s' n heq; simp [add_apply]; rw [hf s s' n heq, hg s s' n heq]
+
+lemma sum_causal_nested (f g : Operator (stream a) (stream b)) (hf : causal_nested f) (hg : causal_nested g) :
+    causal_nested (λ x => f x + g x) := by
+  intro s s' n t heq; simp [add_apply]; rw [hf s s' n t heq, hg s s' n t heq]
+
+lemma sum_vals_succ_n (s : stream a) (t : Nat) : sum_vals (D s) t.succ = s t := by
+  induction t with
+  | zero => unfold sum_vals D; simp [sub_apply, delay]
+  | succ t ih =>
+      simp [sum_vals] at ih ⊢
+      rw [derivative_difference_t s t.succ (by omega), ih]
+      simp
+
+@[simp]
+theorem derivative_integral (s : stream a) : I (D s) = s := by
+  funext t; rw [integral_sum_vals, sum_vals_succ_n]
