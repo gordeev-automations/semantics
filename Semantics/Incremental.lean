@@ -176,3 +176,44 @@ lemma derivative_causal_nested : causal_nested (@D (stream a) _) := by
   · subst hn; rfl
   · have h2 : s1 (n-1) t = s2 (n-1) t := heq (n-1) (by omega) t (Nat.le_refl t)
     simp [h2]
+
+lemma cycle_body_strict2 (T : Operator2 a (stream b) (stream b)) (s : stream a)
+    (hcausal : causal_nested (T s)) : strict2 (λ α => T s ((↑↑delay) α)) := by
+  intro s1 s2 n t heq
+  apply hcausal
+  intro n' hn' t' ht'
+  refine lifting_delay_strict2 s1 s2 n' t' ?_
+  intro n'' hn'' t'' ht''
+  exact heq n'' (by omega) t'' (by omega)
+
+lemma cycle_body_incremental_strict2 (T : Operator2 a (stream b) (stream b)) (s : stream a)
+    (hcausal : causal_nested (T (I s))) : strict2 (λ α => T^Δ2 s ((↑↑delay) α)) := by
+  intro s1 s2 n t heq
+  apply derivative_causal_nested
+  intro n' hn' t' ht'
+  apply hcausal
+  intro n'' hn'' t'' ht''
+  apply integral_causal_nested
+  intro n''' hn''' t''' ht'''
+  refine lifting_delay_strict2 (s1 : stream (stream b)) (s2 : stream (stream b)) n''' t''' ?_
+  intro n'''' hn'''' t'''' ht''''
+  apply heq n'''' (by omega) t'''' (by omega)
+
+theorem lifting_cycle (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) :
+    (↑↑ (λ s => fix (λ α => T s (delay α)))) = λ s => fix2 (λ α => ↑²T s ((↑↑delay) α)) := by
+  funext s
+  apply fix2_unique
+  · apply lifting_cycle_body_strict2; assumption
+  · funext t; simp; apply fix_eq; apply cycle_body_strict; assumption
+
+theorem cycle2_incremental (T : Operator2 a (stream b) (stream b)) (hcausal : ∀ s, causal_nested (T s)) :
+    (λ (s : stream a) => fix2 (λ α => T s ((↑↑delay) α)))^Δ =
+    λ s => fix2 (λ α => T^Δ2 s ((↑↑delay) α)) := by
+  funext s
+  apply fix2_unique
+  · apply cycle_body_incremental_strict2 T s; exact hcausal (I s)
+  · unfold incremental incremental2
+    rw [integral_lift_time_invariant]; simp
+    congr 1
+    apply fix2_eq
+    apply cycle_body_strict2 T (I s); exact hcausal (I s)
