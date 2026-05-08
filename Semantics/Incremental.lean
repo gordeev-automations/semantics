@@ -92,3 +92,16 @@ lemma cycle_body_incremental_strict (T : Operator2 a b b) (hcausal : causal (unc
   have hc2 : causal (λ α => D (T (I s) (I α))) :=
     causal_comp_causal (λ α => T (I s) (I α)) hc1 D derivative_causal
   apply causal_strict_strict delay delay_strict (λ α => D (T (I s) (I α))) hc2
+
+theorem cycle_incremental (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) :
+    (λ (s : stream a) => fix (λ α => T s (delay α)))^Δ =
+    λ s => fix (λ α => T^Δ2 s (delay α)) := by
+  funext s
+  apply fix_unique
+  · apply cycle_body_incremental_strict; assumption
+  · unfold incremental incremental2
+    rw [integral_time_invariant]
+    simp
+    apply congrArg D
+    apply fix_eq
+    apply cycle_body_integral_strict; assumption
