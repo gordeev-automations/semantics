@@ -309,3 +309,10 @@ lemma sum_vals_succ_n (s : stream a) (t : Nat) : sum_vals (D s) t.succ = s t := 
 @[simp]
 theorem derivative_integral (s : stream a) : I (D s) = s := by
   funext t; rw [integral_sum_vals, sum_vals_succ_n]
+
+@[simp]
+theorem integral_derivative (s : stream a) : D (I s) = s := by
+  unfold D
+  calc
+    I s - delay (I s) = s + delay (I s) - delay (I s) := by rw [integral_unfold s]
+    _ = s := by simp
