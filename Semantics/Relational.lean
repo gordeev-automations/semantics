@@ -74,3 +74,132 @@ theorem union_pos : fun_positive2 (@union A _) := by
   intro a
   rw [union_apply]
   split_ifs <;> simp
+
+theorem map_ok (f : A → B) (s : Finset A) :
+    (zset.map f (zset.from_set s)).support = s.image f := by
+  ext b
+  simp [Finsupp.mem_support_iff, map_is_card]
+
+theorem map_pos (f : A → B) : fun_positive (zset.map f) := by
+  intro m hm a
+  exact map_at_nonneg f m a hm
+
+section filter
+
+variable (p : A → Prop) [DecidablePred p]
+
+def filter (m : Z[A]) : Z[A] := {
+  support := m.support.filter p
+  toFun := λ a => if p a then m a else 0
+  mem_support_toFun := by
+    intro a
+    simp
+    exact ⟨λ ⟨h1, h2⟩ => ⟨h2, h1⟩, λ ⟨h1, h2⟩ => ⟨h2, h1⟩⟩
+}
+
+lemma filter_support (m : Z[A]) : (filter p m).support = m.support.filter p := rfl
+
+@[simp]
+lemma filter_apply (m : Z[A]) (a : A) : filter p m a = if p a then m a else 0 := rfl
+
+theorem filter_ok (s : Finset A) :
+    zset.to_set (filter p (zset.from_set s)) = s.filter p := by
+  ext a
+  simp [filter_apply, elem_mp, and_comm]
+
+lemma filter_linear (m1 m2 : Z[A]) : filter p (m1 + m2) = filter p m1 + filter p m2 := by
+  ext a
+  simp [zset.add_apply]
+  split_ifs <;> rfl
+
+theorem filter_pos : fun_positive (filter p) := by
+  intro m hm
+  intro a
+  simp [filter_apply]
+  split_ifs
+  · apply hm
+  · rfl
+
+lemma filter_0 : filter p 0 = 0 := by
+  ext a; simp
+
+end filter
+
+section product
+
+variable {C : Type} [DecidableEq C]
+
+def product (m1 : Z[A]) (m2 : Z[B]) : Z[A × B] := {
+  support := Finset.product m1.support m2.support
+  toFun := λ ⟨a, b⟩ => m1 a * m2 b
+  mem_support_toFun := by
+    intro x; rcases x with ⟨a, b⟩; simp
+}
+
+@[simp]
+lemma product_apply (m1 : Z[A]) (m2 : Z[B]) (ab : A × B) :
+    product m1 m2 ab = m1 ab.1 * m2 ab.2 := by
+  rcases ab with ⟨a, b⟩; rfl
+
+theorem product_ok (s1 : Finset A) (s2 : Finset B) :
+    zset.to_set (product (zset.from_set s1) (zset.from_set s2)) = Finset.product s1 s2 := by
+  ext ab
+  dsimp [zset.to_set, product]
+  simp
+
+theorem product_bilinear : bilinear (product : Z[A] → Z[B] → Z[A × B]) := by
+  constructor
+  · intro x1 x2 y
+    ext ab; rcases ab with ⟨a, b⟩; simp; ring
+  · intro x y1 y2
+    ext ab; rcases ab with ⟨a, b⟩; simp; ring
+
+theorem product_pos : fun_positive2 (product : Z[A] → Z[B] → Z[A × B]) := by
+  intro m1 m2 h1 h2 ab
+  rcases ab with ⟨a, b⟩
+  simpa using mul_nonneg (h1 a) (h2 b)
+
+@[simp]
+lemma product_0 : product (0 : Z[A]) (0 : Z[B]) = (0 : Z[A × B]) := by
+  ext x; simp
+
+end product
+
+section equi_join
+
+variable (π1 : A → C) (π2 : B → C)
+
+def equi_join (m1 : Z[A]) (m2 : Z[B]) : Z[A × B] :=
+  filter (λ t => π1 t.1 = π2 t.2) (product m1 m2)
+
+@[simp]
+lemma equi_join_apply (m1 : Z[A]) (m2 : Z[B]) (t : A × B) :
+    equi_join π1 π2 m1 m2 t = if π1 t.1 = π2 t.2 then m1 t.1 * m2 t.2 else 0 := by
+  unfold equi_join; simp
+
+theorem equi_join_bilinear : bilinear (equi_join π1 π2) := by
+  dsimp [bilinear]
+  constructor
+  · intro x1 x2 y
+    unfold equi_join
+    rw [product_bilinear.1, filter_linear]
+  · intro x y1 y2
+    unfold equi_join
+    rw [product_bilinear.2, filter_linear]
+
+theorem equi_join_pos : fun_positive2 (equi_join π1 π2) := by
+  intro m1 m2 h1 h2
+  apply filter_pos
+  apply product_pos
+  exact h1
+  exact h2
+
+@[simp]
+lemma equi_join_0_l (b : Z[B]) : equi_join π1 π2 0 b = 0 := by
+  ext x; simp
+
+@[simp]
+lemma equi_join_0_r (a : Z[A]) : equi_join π1 π2 a 0 = 0 := by
+  ext x; simp
+
+end equi_join
