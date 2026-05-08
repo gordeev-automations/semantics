@@ -277,3 +277,29 @@ lemma time_invariant2 (T : Operator2 a b c) :
         · ext n; exact time_invariant_map_snd s n
       _ = delay (T (↑↑Prod.fst s) (↑↑Prod.snd s)) := h (↑↑Prod.fst s) (↑↑Prod.snd s)
       _ = delay (uncurry_op T s) := rfl
+
+@[simp]
+theorem causal_incremental (Q : Operator a b) (h : causal Q) : causal (Q^Δ) := by
+  unfold incremental
+  exact causal_comp_causal (Q ∘ I) (causal_comp_causal I integral_causal Q h) D derivative_causal
+
+theorem causal_incremental2 (Q : Operator2 a b c) (h : causal (uncurry_op Q)) :
+    causal (λ s => Q^Δ2 (↑↑Prod.fst s) (↑↑Prod.snd s)) := by
+  rw [causal2] at h
+  have hS1 : causal (λ (s : stream (a × b)) => Q (I (↑↑Prod.fst s)) (I (↑↑Prod.snd s))) := by
+    intro s1 s2 n heq
+    simp
+    apply h (I (↑↑Prod.fst s1)) (I (↑↑Prod.fst s2)) (I (↑↑Prod.snd s1)) (I (↑↑Prod.snd s2)) n
+    · apply causal_respects_agree_upto I integral_causal
+      apply causal_respects_agree_upto (↑↑Prod.fst) (lifting_causal Prod.fst)
+      exact heq
+    · apply causal_respects_agree_upto I integral_causal
+      apply causal_respects_agree_upto (↑↑Prod.snd) (lifting_causal Prod.snd)
+      exact heq
+  exact causal_comp_causal (λ s => Q (I (↑↑Prod.fst s)) (I (↑↑Prod.snd s))) hS1 D derivative_causal
+
+@[simp]
+theorem causal_nested_incremental (Q : Operator (stream a) (stream b)) (h : causal_nested Q) :
+    causal_nested (Q^Δ) :=
+  causal_nested_comp D (Q ∘ I) derivative_causal_nested
+    (causal_nested_comp Q I h integral_causal_nested)
