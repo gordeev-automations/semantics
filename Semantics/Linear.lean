@@ -313,6 +313,8 @@ theorem derivative_integral (s : stream a) : I (D s) = s := by
 @[simp]
 theorem integral_derivative (s : stream a) : D (I s) = s := by
   unfold D
-  calc
-    I s - delay (I s) = s + delay (I s) - delay (I s) := by rw [integral_unfold s]
-    _ = s := by simp
+  conv =>
+    lhs
+    arg 1
+    rw [integral_unfold s]
+  simp
