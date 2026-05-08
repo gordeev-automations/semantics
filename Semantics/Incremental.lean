@@ -64,3 +64,31 @@ theorem D_push (Q : Operator a b) (s : stream a) : D (Q s) = Q^Δ (D s) := by
 
 theorem D_push2 (Q : Operator2 a b c) (s1 : stream a) (s2 : stream b) : D (Q s1 s2) = Q^Δ2 (D s1) (D s2) := by
   prove_incremental
+
+theorem chain_incremental (Q1 : Operator b c) (Q2 : Operator a b) : (Q1 ∘ Q2)^Δ = Q1^Δ ∘ Q2^Δ := by
+  prove_incremental
+
+theorem incremental_comp (Q1 : Operator b c) (Q2 : Operator a b) (s : stream a) :
+    (λ s => Q1 (Q2 (s)))^Δ s = Q1^Δ (Q2^Δ s) := by
+  prove_incremental
+
+theorem add_incremental (Q1 Q2 : Operator a b) : (Q1 + Q2)^Δ = Q1^Δ + Q2^Δ := by
+  prove_incremental
+  rw [derivative_linear]
+  rfl
+
+lemma cycle_body_strict (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) (s : stream a) :
+    strict (λ (α : stream b) => T s (delay α)) :=
+  causal_strict_strict delay delay_strict (T s) (causal_uncurry_op_fixed T hcausal s)
+
+lemma cycle_body_integral_strict (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) (s : stream a) :
+    strict (λ (α : stream b) => T (I s) (delay α)) :=
+  causal_strict_strict delay delay_strict (T (I s)) (causal_uncurry_op_fixed T hcausal (I s))
+
+lemma cycle_body_incremental_strict (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) (s : stream a) :
+    strict (λ α => T^Δ2 s (delay α)) := by
+  have hc1 : causal (λ α => T (I s) (I α)) :=
+    causal_comp_causal I integral_causal (T (I s)) (causal_uncurry_op_fixed T hcausal (I s))
+  have hc2 : causal (λ α => D (T (I s) (I α))) :=
+    causal_comp_causal (λ α => T (I s) (I α)) hc1 D derivative_causal
+  apply causal_strict_strict delay delay_strict (λ α => D (T (I s) (I α))) hc2
