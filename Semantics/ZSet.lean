@@ -1,6 +1,7 @@
 import Mathlib.Data.Finsupp.Basic
 import Mathlib.Data.Int.Basic
 import Mathlib.Data.Finset.Basic
+import Mathlib.Tactic
 
 noncomputable section
 
@@ -187,14 +188,88 @@ lemma map_apply (f : A → B) (m : Z[A]) (b : B) :
 
 lemma map_is_card (f : A → B) (s : Finset A) (b : B) :
     zset.map f (zset.from_set s) b = (s.val.map f).count b := by
-  sorry
+  rw [map_apply, from_set_support]
+  have hsum : s.sum (λ a => if f a = b then (zset.from_set s) a else 0) =
+              ((s.filter (λ a => f a = b)).card : ℤ) := by
+    calc
+      s.sum (λ a => if f a = b then (zset.from_set s) a else 0)
+          = s.sum (λ a => if f a = b then (1 : ℤ) else 0) := by
+        apply Finset.sum_congr rfl
+        intro a ha
+        simp [ha]
+      _ = (s.filter (λ a => f a = b)).sum (λ _ => (1 : ℤ)) := by simp
+      _ = ((s.filter (λ a => f a = b)).card : ℤ) := by simp
+  rw [hsum, Multiset.count_map]
+  norm_cast
+  simpa [Finset.card, Finset.filter_val, eq_comm]
+
+namespace finset
+
+lemma sum_nonneg (s : Finset A) (f : A → ℤ) (h : ∀ x ∈ s, 0 ≤ f x) : 0 ≤ s.sum f := by
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert a s' ha ih =>
+    rw [Finset.sum_insert ha]
+    have ha_nonneg : 0 ≤ f a := h a (Finset.mem_insert_self a s')
+    have hs'_nonneg : ∀ x ∈ s', 0 ≤ f x := λ x hx => h x (Finset.mem_insert_of_mem hx)
+    have ih' : 0 ≤ s'.sum f := ih hs'_nonneg
+    linarith
+
+lemma sum_pos (s : Finset A) (f : A → ℤ) (hpos : ∃ a, a ∈ s ∧ 0 < f a)
+    (hnn : ∀ x ∈ s, 0 ≤ f x) : 0 < s.sum f := by
+  rcases hpos with ⟨a, ha, hfa⟩
+  rw [← Finset.add_sum_erase s f ha]
+  have h : 0 ≤ (s.erase a).sum f :=
+    sum_nonneg _ _ (λ x hx => hnn x (Finset.mem_of_mem_erase hx))
+  linarith
+
+end finset
 
 lemma map_at_nonneg (f : A → B) (m : Z[A]) (b : B) (hpos : is_bag m) :
     0 ≤ zset.map f m b := by
-  sorry
+  rw [map_apply]
+  apply finset.sum_nonneg
+  intro a ha
+  split_ifs
+  · apply hpos a
+  · rfl
 
 lemma map_at_pos (f : A → B) (m : Z[A]) (b : B) (hpos : is_bag m) :
     (0 < zset.map f m b) ↔ (∃ a, a ∈ m ∧ f a = b) := by
-  sorry
+  rw [map_apply]
+  constructor
+  · intro hsum
+    by_cases hex : ∃ a, a ∈ m ∧ f a = b
+    · exact hex
+    · exfalso
+      have hzero : m.support.sum (λ a => if f a = b then m a else 0) = 0 := by
+        apply Finset.sum_eq_zero
+        intro a ha
+        split_ifs with hfa
+        · have ha_mem : a ∈ m := by
+            rw [elem_mp]
+            exact Finsupp.mem_support_iff.mp ha
+          exfalso; exact hex (Exists.intro a (And.intro ha_mem hfa))
+        · rfl
+      rw [hzero] at hsum
+      exact lt_irrefl 0 hsum
+  · intro ⟨a, ha_mem, hfa⟩
+    have ha_nonzero : m a ≠ 0 := by
+      rw [← elem_mp]; exact ha_mem
+    have ha_pos : 0 < m a := by
+      have ha_nonneg : 0 ≤ m a := hpos a
+      omega
+    have ha_support : a ∈ m.support := by
+      rw [Finsupp.mem_support_iff]
+      exact ha_nonzero
+    have hterm_pos : 0 < (if f a = b then m a else 0) := by
+      simp [hfa, ha_pos]
+    have hsum_ex : ∃ a, a ∈ m.support ∧ 0 < (if f a = b then m a else 0) :=
+      Exists.intro a (And.intro ha_support hterm_pos)
+    refine finset.sum_pos _ _ hsum_ex ?_
+    intro x hx
+    split_ifs
+    · apply hpos x
+    · rfl
 
 end zset
