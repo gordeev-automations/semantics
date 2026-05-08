@@ -247,3 +247,33 @@ theorem delay_lti : lti (@delay a _) := by
 @[simp]
 theorem delay_incremental : delay^Δ = @delay a _ := by
   apply lti_incremental; apply delay_lti
+
+lemma sprod_time_invariant (s1 : stream a) (s2 : stream b) :
+    ((delay s1, delay s2) : stream (a × b)) = delay ((s1, s2) : stream (a × b)) := by
+  funext t; simp [delay]; split_ifs <;> simp
+
+lemma time_invariant_map_fst (s : stream (a × b)) (n : Nat) :
+    ((delay s) n).1 = delay (λ n => (s n).1) n := by
+  unfold delay; split_ifs with h <;> simp
+
+lemma time_invariant_map_snd (s : stream (a × b)) (n : Nat) :
+    ((delay s) n).2 = delay (λ n => (s n).2) n := by
+  unfold delay; split_ifs with h <;> simp
+
+lemma time_invariant2 (T : Operator2 a b c) :
+    time_invariant (uncurry_op T) ↔ (∀ s1 s2, T (delay s1) (delay s2) = delay (T s1 s2)) := by
+  constructor
+  · intro hti s1 s2
+    rw [uncurry_op_intro T (delay s1) (delay s2), uncurry_op_intro T s1 s2]
+    rw [← hti ((s1, s2) : stream (a × b))]
+    congr
+    exact sprod_time_invariant s1 s2
+  · intro h s
+    calc
+      uncurry_op T (delay s) = T (↑↑Prod.fst (delay s)) (↑↑Prod.snd (delay s)) := rfl
+      _ = T (delay (↑↑Prod.fst s)) (delay (↑↑Prod.snd s)) := by
+        congr 1
+        · ext n; exact time_invariant_map_fst s n
+        · ext n; exact time_invariant_map_snd s n
+      _ = delay (T (↑↑Prod.fst s) (↑↑Prod.snd s)) := h (↑↑Prod.fst s) (↑↑Prod.snd s)
+      _ = delay (uncurry_op T s) := rfl
