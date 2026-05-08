@@ -217,3 +217,33 @@ theorem cycle2_incremental (T : Operator2 a (stream b) (stream b)) (hcausal : �
     congr 1
     apply fix2_eq
     apply cycle_body_strict2 T (I s); exact hcausal (I s)
+
+theorem lti_incremental (Q : Operator a b) (h : lti Q) : Q^Δ = Q := by
+  rcases h with ⟨hlin, hti⟩
+  funext s
+  calc
+    Q^Δ s = D (Q (I s)) := rfl
+    _ = Q (I s) - delay (Q (I s)) := rfl
+    _ = Q (I s) - Q (delay (I s)) := by rw [← hti]
+    _ = Q (I s) - Q (I (delay s)) := by rw [← integral_time_invariant (a := a)]
+    _ = Q (I s - I (delay s)) := by rw [← linear_sub hlin]
+    _ = Q (I (s - delay s)) := by rw [← linear_sub integral_linear]
+    _ = Q (I (D s)) := rfl
+    _ = Q s := by rw [derivative_integral]
+
+@[simp]
+theorem I_incremental : I^Δ = @I a _ := by
+  apply lti_incremental; apply integral_lti
+
+@[simp]
+theorem D_incremental : D^Δ = @D a _ := by
+  apply lti_incremental; apply derivative_lti
+
+theorem delay_lti : lti (@delay a _) := by
+  constructor
+  · apply delay_linear
+  · apply delay_time_invariant
+
+@[simp]
+theorem delay_incremental : delay^Δ = @delay a _ := by
+  apply lti_incremental; apply delay_lti
