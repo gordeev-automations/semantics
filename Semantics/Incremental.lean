@@ -303,3 +303,43 @@ theorem causal_nested_incremental (Q : Operator (stream a) (stream b)) (h : caus
     causal_nested (Q^Δ) :=
   causal_nested_comp D (Q ∘ I) derivative_causal_nested
     (causal_nested_comp Q I h integral_causal_nested)
+
+@[simp]
+theorem causal_nested_lifting2 {d : Type} [AddCommGroup d] (f : stream b → stream c → stream d)
+    (g : Operator (stream a) (stream b)) (h : Operator (stream a) (stream c))
+    (hf : causal (uncurry_op f)) (hg : causal_nested g) (hh : causal_nested h) :
+    causal_nested (λ s => ↑²f (g s) (h s)) := by
+  rw [causal2] at hf
+  intro s1 s2 n t heq
+  simp
+  apply hf (g s1 n) (g s2 n) (h s1 n) (h s2 n) t
+  · intro t' ht'
+    exact hg s1 s2 n t' (λ n' hn' t'' ht'' => heq n' hn' t'' (Nat.le_trans ht'' ht'))
+  · intro t' ht'
+    exact hh s1 s2 n t' (λ n' hn' t'' ht'' => heq n' hn' t'' (Nat.le_trans ht'' ht'))
+
+@[simp]
+theorem causal_nested_lifting2_incremental {d : Type} [AddCommGroup d] (f : stream b → stream c → stream d)
+    (g : Operator (stream a) (stream b)) (h : Operator (stream a) (stream c))
+    (hf : causal (uncurry_op f)) (hg : causal_nested g) (hh : causal_nested h) :
+    causal_nested (λ s => (↑²f)^Δ2 (g s) (h s)) := by
+  have hIg : causal_nested (I ∘ g) := causal_nested_comp I g integral_causal_nested hg
+  have hIh : causal_nested (I ∘ h) := causal_nested_comp I h integral_causal_nested hh
+  apply causal_nested_comp D (λ s => ↑²f ((I ∘ g) s) ((I ∘ h) s)) derivative_causal_nested
+  apply causal_nested_lifting2 f (I ∘ g) (I ∘ h) hf hIg hIh
+
+@[simp]
+theorem causal_lifting2 {d : Type} [AddCommGroup d] (f : b → c → d) (g : Operator a b) (h : Operator a c)
+    (hg : causal g) (hh : causal h) : causal (λ s => ↑²f (g s) (h s)) := by
+  intro s1 s2 n heq
+  simp
+  rw [hg s1 s2 n heq, hh s1 s2 n heq]
+
+@[simp]
+theorem causal_lifting2_incremental {d : Type} [AddCommGroup d] (f : b → c → d) (g : Operator a b)
+    (h : Operator a c) (hg : causal g) (hh : causal h) :
+    causal (λ s => (↑²f)^Δ2 (g s) (h s)) := by
+  have hIg : causal (I ∘ g) := causal_comp_causal g hg I integral_causal
+  have hIh : causal (I ∘ h) := causal_comp_causal h hh I integral_causal
+  exact causal_comp_causal (λ s => ↑²f (I (g s)) (I (h s)))
+    (causal_lifting2 f (I ∘ g) (I ∘ h) hIg hIh) D derivative_causal
