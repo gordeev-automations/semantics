@@ -437,4 +437,39 @@ theorem bilinear_incremental (hti : time_invariant (uncurry_op times)) (hbil : b
   ext n
   simpa using congrArg (· n) hstream
 
+theorem bilinear_incremental_forward_proof (hti : time_invariant (uncurry_op times))
+    (hbil : bilinear times) (a : stream α) (b : stream β) :
+    times^Δ2 a b = times a b + times (I (delay a)) b + times a (I (delay b)) := by
+  unfold incremental2 D
+  have hIa : I a = a + delay (I a) := integral_unfold a
+  have hIb : I b = b + delay (I b) := integral_unfold b
+  rw (config := {occs := .pos [1]}) [hIa, hIb]
+  rw [← (time_invariant2 times).mp hti (I a) (I b)]
+  rw [← integral_time_invariant a, ← integral_time_invariant b]
+  repeat (first | rw [hbil.1] | rw [hbil.2])
+  abel
+
+theorem bilinear_incremental_short_paper_proof (hti : time_invariant (uncurry_op times))
+    (hbil : bilinear times) (a : stream α) (b : stream β) :
+    times^Δ2 a b = times a b + times (I (delay a)) b + times a (I (delay b)) := by
+  calc
+    times^Δ2 a b = D (times (I a) (I b)) := rfl
+    _ = times (I a) (I b) - delay (times (I a) (I b)) := rfl
+    _ = times (I a) (I b) - times (delay (I a)) (delay (I b)) := by
+          rw [← (time_invariant2 times).mp hti (I a) (I b)]
+    _ = times (a + delay (I a)) (b + delay (I b))
+            - times (delay (I a)) (delay (I b)) := by
+          have hIa : I a = a + delay (I a) := integral_unfold a
+          have hIb : I b = b + delay (I b) := integral_unfold b
+          rw (config := {occs := .pos [1]}) [hIa, hIb]
+    _ = times a b + times (delay (I a)) b + times a (delay (I b))
+            + times (delay (I a)) (delay (I b)) - times (delay (I a)) (delay (I b)) := by
+          rw [hbil.2, hbil.1, hbil.1]
+          abel
+    _ = times a b + times (delay (I a)) b + times a (delay (I b)) := by abel
+    _ = times a b + times (I (delay a)) b + times a (I (delay b)) := by
+          rw [integral_time_invariant a, integral_time_invariant b]
+
 end bilinear
+
+attribute [irreducible] incremental incremental2
