@@ -318,3 +318,20 @@ theorem integral_derivative (s : stream a) : D (I s) = s := by
     arg 1
     rw [integral_unfold s]
   simp
+
+theorem derivative_integral_inverse (α s : stream a) : α = I s ↔ D α = s := by
+  constructor
+  · intro h; subst α; rw [integral_derivative]
+  · intro h; subst s; rw [derivative_integral]
+
+lemma i_d_comp : I ∘ D = @id (stream a) := by funext s; simp
+lemma d_i_comp : D ∘ I = @id (stream a) := by funext s; simp
+
+theorem lifting_linear (f : a → b) (hlin : ∀ x y, f (x + y) = f x + f y) : linear (↑↑f) := by
+  intro x y; ext t; simp; apply hlin
+
+theorem lifting_lti (f : a → b) (hlin : ∀ x y, f (x + y) = f x + f y) : lti (↑↑ f) := by
+  constructor
+  · apply lifting_linear f hlin
+  · apply lifting_time_invariant f
+    have h0 := hlin 0 0; simp at h0; exact h0
