@@ -343,3 +343,16 @@ theorem causal_lifting2_incremental {d : Type} [AddCommGroup d] (f : b → c →
   have hIh : causal (I ∘ h) := causal_comp_causal h hh I integral_causal
   exact causal_comp_causal (λ s => ↑²f (I (g s)) (I (h s)))
     (causal_lifting2 f (I ∘ g) (I ∘ h) hIg hIh) D derivative_causal
+
+lemma lifting2_sum (f g : a → b → c) : (↑² (λ x y => f x y + g x y)) = ↑²f + ↑²g := rfl
+
+theorem lifting2_incremental_sum (f g : a → b → c) :
+    (↑² (λ x y => f x y + g x y))^Δ2 = (↑²f)^Δ2 + (↑²g)^Δ2 := by
+  unfold incremental2
+  ext s1 s2 t
+  calc
+    D ((↑² (λ x y => f x y + g x y)) (I s1) (I s2)) t
+        = D ((↑²f + ↑²g) (I s1) (I s2)) t := by rw [lifting2_sum]
+    _ = D (↑²f (I s1) (I s2) + ↑²g (I s1) (I s2)) t := by simp
+    _ = (D (↑²f (I s1) (I s2)) + D (↑²g (I s1) (I s2))) t := by rw [derivative_linear]
+    _ = ((↑²f)^Δ2 s1 s2 + (↑²g)^Δ2 s1 s2) t := rfl
