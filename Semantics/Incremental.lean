@@ -105,3 +105,74 @@ theorem cycle_incremental (T : Operator2 a b b) (hcausal : causal (uncurry_op T)
     apply congrArg D
     apply fix_eq
     apply cycle_body_integral_strict; assumption
+
+lemma incremental_sprod (f : Operator (a × b) c) (s1 : stream a) (s2 : stream b) :
+    f^Δ (sprod (s1, s2)) = (λ s1 s2 => f (sprod (s1, s2)))^Δ2 s1 s2 := by
+  unfold incremental incremental2
+  rw [integral_sprod]
+
+theorem lifting_cycle_body_strict2 (T : Operator2 a b b) (hcausal : causal (uncurry_op T)) (s : stream (stream a)) :
+    strict2 (λ (α : stream (stream b)) => ↑²T s (↑↑delay α)) := by
+  rw [causal2] at hcausal
+  intro s1 s2 n t heq
+  apply hcausal
+  · exact agree_refl t (s n)
+  · intro n' hle
+    by_cases h : n' = 0
+    · subst n'; simp [lifting, delay]
+    · have hpos : 0 < n' := by omega
+      simp [lifting, delay, hpos.ne.symm]
+      apply heq n (by omega) (n' - 1) (by omega)
+
+lemma sum_vals_nested (s : stream (stream a)) (n t : Nat) : sum_vals s n t = sum_vals (λ n => s n t) n := by
+  induction n with
+  | zero => simp [sum_vals]; exact zero_apply t
+  | succ n ih => simp [sum_vals, add_apply, ih]
+
+lemma integral_lift_time_invariant (s : stream (stream a)) : I ((↑↑delay) s) = (↑↑delay) (I s) := by
+  ext n t
+  simp [lifting, integral_sum_vals]
+  rw [sum_vals_nested]
+  by_cases h : t = 0
+  · subst t
+    simp [sum_vals, delay]
+    apply sum_vals_zero (λ _ => (0 : a)) (by intro; rfl)
+  · have hpos : 0 < t := by omega
+    simp [delay, hpos.ne.symm, sum_vals_nested]
+
+lemma lift_integral_lift_time_invariant (s : stream (stream a)) : (↑↑I) ((↑↑delay) s) = (↑↑delay) ((↑↑I) s) := by
+  ext n t
+  simp [lifting, integral_time_invariant (a := a) (s := s n)]
+
+lemma lifting_delay_linear : linear ((↑↑ (@delay a _)) : Operator (stream a) (stream a)) :=
+  (lifting_lti delay delay_linear).1
+
+lemma integral_causal_nested' (s1 s2 : stream (stream a)) (n t : Nat)
+    (heq : ∀ n' ≤ n, s1 n' t = s2 n' t) : I s1 n t = I s2 n t := by
+  rw [integral_sum_vals, integral_sum_vals, sum_vals_nested, sum_vals_nested]
+  induction n with
+  | zero => simp [sum_vals, heq 0 (by omega)]
+  | succ n ih =>
+      simp [sum_vals]
+      rw [heq (n+1) (by omega)]
+      have h_ih := ih (λ n' hn' => heq n' (by omega))
+      simpa [sum_vals] using h_ih
+
+@[simp]
+lemma integral_causal_nested : causal_nested (@I (stream a) _) := by
+  intro s1 s2 n t heq
+  apply integral_causal_nested'
+  intro n' hn'; exact heq n' hn' t (Nat.le_refl t)
+
+@[simp]
+lemma derivative_causal_nested : causal_nested (@D (stream a) _) := by
+  intro s1 s2 n t heq
+  unfold D
+  simp [sub_apply]
+  have h1 : s1 n t = s2 n t := heq n (Nat.le_refl n) t (Nat.le_refl t)
+  rw [h1]
+  unfold delay; simp
+  split_ifs with hn
+  · subst hn; rfl
+  · have h2 : s1 (n-1) t = s2 (n-1) t := heq (n-1) (by omega) t (Nat.le_refl t)
+    simp [h2]
