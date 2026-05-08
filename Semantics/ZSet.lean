@@ -92,4 +92,80 @@ lemma elem_from_set (a : A) (s : Finset A) : a ∈ zset.from_set s ↔ a ∈ s :
 lemma to_from_set (s : Finset A) : (zset.from_set s).to_set = s := by
   ext a; simp
 
+def is_set (m : Z[A]) := ∀ a, a ∈ m → m a = 1
+
+def is_bag (m : Z[A]) := 0 ≤ m
+
+def fun_positive {A B : Type} [DecidableEq A] [DecidableEq B] (f : Z[A] → Z[B]) :=
+  ∀ m, is_bag m → is_bag (f m)
+
+def fun_positive2 {A B C : Type} [DecidableEq A] [DecidableEq B] [DecidableEq C]
+    (f : Z[A] → Z[B] → Z[C]) :=
+  ∀ m1 m2, is_bag m1 → is_bag m2 → is_bag (f m1 m2)
+
+lemma elem_mp (m : Z[A]) (a : A) : a ∈ m ↔ m a ≠ 0 := by
+  rw [elem_eq]; simp
+
+lemma not_elem_mp (a : A) (m : Z[A]) : a ∉ m ↔ m a = 0 := by
+  rw [elem_eq]; simp
+
+lemma is_set_or (s : Z[A]) : is_set s ↔ ∀ a, s a = 0 ∨ s a = 1 := by
+  unfold is_set
+  constructor
+  · intro h a
+    rw [← not_elem_mp a s]
+    by_cases hmem : a ∈ s
+    · have := h a hmem; tauto
+    · tauto
+  · intro h a hmem
+    rcases h a with (h0 | h1)
+    · rw [elem_mp] at hmem; exfalso; exact hmem h0
+    · exact h1
+
+@[simp]
+lemma is_set_0 : is_set (0 : Z[A]) := by
+  rw [is_set_or]
+  intro a; left; simp
+
+lemma set_is_bag (s : Z[A]) (hset : is_set s) : is_bag s := by
+  intro a
+  rcases ((is_set_or _).mp hset a) with (h0 | h1)
+  · rw [h0]; exact le_rfl
+  · rw [h1]; simp
+
+@[simp]
+lemma elem_single (a x : A) : x ∈ ({a} : Z[A]) ↔ a = x := by
+  rw [elem_mp]; simp
+
+def distinct (m : Z[A]) : Z[A] := {
+  support := m.support.filter (λ a => m a > 0)
+  toFun := λ a => if m a > 0 then 1 else 0
+  mem_support_toFun := by
+    intro a
+    simp
+    intro hpos; omega
+}
+
+@[simp]
+lemma distinct_apply (m : Z[A]) (a : A) : distinct m a = if m a > 0 then 1 else 0 := rfl
+
+@[simp]
+lemma support_single (a : A) : ({a} : Z[A]).support = {a} := by
+  ext x; simp; tauto
+
+variable {B : Type} [DecidableEq B]
+
+def flatmap (f : A → Z[B]) (m : Z[A]) : Z[B] :=
+  Finsupp.sum m (λ a n => n • f a)
+
+theorem flatmap_0 (f : A → Z[B]) : flatmap f 0 = 0 := rfl
+
+theorem flatmap_linear (f : A → Z[B]) (m1 m2 : Z[A]) :
+    flatmap f (m1 + m2) = flatmap f m1 + flatmap f m2 := by
+  unfold flatmap
+  apply Finsupp.sum_add_index'
+  · intro a; simp
+  · intro a n1 n2
+    apply add_zsmul
+
 end zset
