@@ -396,3 +396,45 @@ lemma lifting2_incremental_comp_2 {d e : Type} [AddCommGroup d] [AddCommGroup e]
   ext s1 s2 n
   rw [lifting2_incremental_comp f (λ x => x) h]
   simp
+
+section bilinear
+
+variable {α : Type} [AddCommGroup α]
+variable {β : Type} [AddCommGroup β]
+variable {γ : Type} [AddCommGroup γ]
+
+variable (times : Operator2 α β γ)
+
+def times_incremental : stream α → stream β → stream γ :=
+  λ a b => times a b + times (I (delay a)) b + times a (I (delay b))
+
+theorem bilinear_incremental (hti : time_invariant (uncurry_op times)) (hbil : bilinear times) :
+    times^Δ2 = times_incremental times := by
+  funext a b
+  have hstream : times^Δ2 a b = times_incremental times a b := by
+    calc
+      times^Δ2 a b = D (times (I a) (I b)) := rfl
+      _ = times (I a) (I b) - delay (times (I a) (I b)) := rfl
+      _ = times (I a) (I b) - times (delay (I a)) (delay (I b)) := by
+            rw [← ((time_invariant2 times).mp hti) (I a) (I b)]
+      _ = times (I a) (I b) - times (delay (I a)) (delay (I b))
+              + times (delay (I a)) (I b) - times (delay (I a)) (I b) := by abel
+      _ = times (D (I a)) (I b) + times (delay (I a)) (D (I b)) := by
+            unfold D
+            rw [bilinear_sub_1 hbil, bilinear_sub_2 hbil]
+            abel
+      _ = times a (I b) + times (delay (I a)) b := by simp
+      _ = times a (I b) - times a (delay (I b)) + times a (delay (I b))
+              + times (delay (I a)) b := by abel
+      _ = times a (D (I b)) + times a (delay (I b)) + times (delay (I a)) b := by
+            unfold D
+            rw [bilinear_sub_2 hbil]
+      _ = times a b + times (delay (I a)) b + times a (delay (I b)) := by
+            simp; abel
+      _ = times a b + times (I (delay a)) b + times a (I (delay b)) := by
+            rw [← integral_time_invariant a, ← integral_time_invariant b]
+      _ = times_incremental times a b := rfl
+  ext n
+  simpa using congrArg (· n) hstream
+
+end bilinear
