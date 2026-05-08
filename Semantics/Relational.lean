@@ -203,3 +203,53 @@ lemma equi_join_0_r (a : Z[A]) : equi_join π1 π2 a 0 = 0 := by
   ext x; simp
 
 end equi_join
+
+section intersect
+
+def intersect (m1 m2 : Z[A]) : Z[A] := {
+  support := m1.support ∩ m2.support
+  toFun := λ a => m1 a * m2 a
+  mem_support_toFun := by
+    intro a
+    simp [mul_ne_zero, Finset.mem_inter, Finsupp.mem_support_iff]
+}
+
+instance : Inter Z[A] := ⟨intersect⟩
+
+@[simp]
+lemma intersect_apply (m1 m2 : Z[A]) (a : A) : (m1 ∩ m2) a = m1 a * m2 a := rfl
+
+@[simp]
+lemma intersect_0 : (0 : Z[A]) ∩ (0 : Z[A]) = (0 : Z[A]) := by
+  ext a; simp
+
+@[simp]
+lemma intersect_support (m1 m2 : Z[A]) : (m1 ∩ m2).support = m1.support ∩ m2.support := by
+  ext a; simp
+
+theorem intersect_ok (s1 s2 : Finset A) :
+    zset.to_set (zset.from_set s1 ∩ zset.from_set s2) = s1 ∩ s2 := by
+  ext a
+  dsimp [zset.to_set, Inter.inter, intersect]
+  simp
+
+theorem intersect_pos : fun_positive2 (fun (m1 m2 : Z[A]) => m1 ∩ m2) := by
+  intro m1 m2 h1 h2 a
+  simp
+  apply mul_nonneg (h1 a) (h2 a)
+
+theorem intersect_bilinear : bilinear (fun (m1 m2 : Z[A]) => m1 ∩ m2) := by
+  constructor
+  · intro x1 x2 y; ext a; simp; ring
+  · intro x y1 y2; ext a; simp; ring
+
+end intersect
+
+def difference (m1 m2 : Z[A]) : Z[A] := distinct (m1 - m2)
+
+theorem difference_ok (s1 s2 : Finset A) :
+    zset.to_set (difference (zset.from_set s1) (zset.from_set s2)) = s1 \ s2 := by
+  ext a
+  dsimp [zset.to_set, difference]
+  simp [distinct, zset.sub_apply, zset.from_set_apply, Finset.mem_sdiff]
+  by_cases ha1 : a ∈ s1 <;> by_cases ha2 : a ∈ s2 <;> simp [ha1, ha2]
