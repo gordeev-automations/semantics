@@ -160,3 +160,39 @@ theorem feedback_time_invariant (S : Operator a a) (hcausal : causal S) (hti : t
       have heq := causal_respects_agree_upto S hcausal (s + feedback S (delay s)) (s + delay (feedback S s)) n h
       rw [feedback_unfold S hcausal s]
       exact heq
+
+theorem feedback_causal (S : Operator a a) (hcausal : causal S) : causal (feedback S) := by
+  have h := hcausal
+  rw [causal_to_agree] at h ⊢
+  intro s1 s2 n heq
+  induction n with
+  | zero =>
+      rw [feedback_unfold S hcausal s1, feedback_unfold S hcausal s2]
+      apply h
+      rw [agree_upto_0] at heq ⊢
+      simp [add_apply, heq]
+  | succ n ih =>
+      rw [feedback_unfold S hcausal s1, feedback_unfold S hcausal s2]
+      apply h
+      apply agree_upto_respects_add
+      · intro i hi; apply heq; omega
+      · apply delay_succ_upto
+        apply ih
+        apply agree_upto_weaken1 n heq
+
+theorem feedback_linear (S : Operator a a) (hcausal : causal S) (hlti : lti S) :
+    linear (feedback S) := by
+  rcases hlti with ⟨hlin, hti⟩
+  intro s1 s2
+  symm; apply fix_unique
+  · apply feedback_strict hcausal
+  · conv =>
+      lhs
+      rw [feedback_unfold S hcausal s1, feedback_unfold S hcausal s2]
+    repeat (first | rw [hlin] | rw [delay_linear])
+    abel
+
+theorem feedback_lti (S : Operator a a) (hcausal : causal S) (hlti : lti S) : lti (feedback S) := by
+  constructor
+  · apply feedback_linear S hcausal hlti
+  · apply feedback_time_invariant S hcausal hlti.2
