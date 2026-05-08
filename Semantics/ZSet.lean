@@ -168,4 +168,33 @@ theorem flatmap_linear (f : A → Z[B]) (m1 m2 : Z[A]) :
   · intro a n1 n2
     apply add_zsmul
 
+def map (f : A → B) (m : Z[A]) : Z[B] := flatmap (λ a => {f a}) m
+
+theorem map_linear (f : A → B) (m1 m2 : Z[A]) :
+    zset.map f (m1 + m2) = zset.map f m1 + zset.map f m2 :=
+  flatmap_linear (λ a => {f a}) m1 m2
+
+lemma map_apply (f : A → B) (m : Z[A]) (b : B) :
+    zset.map f m b = m.support.sum (λ a => if f a = b then m a else 0) := by
+  unfold zset.map flatmap
+  rw [Finsupp.sum_apply, Finsupp.sum]
+  apply Finset.sum_congr rfl
+  intro a ha
+  calc
+    (m a • ({f a} : Z[B])) b = m a • (({f a} : Z[B]) b) := rfl
+    _ = m a • (if f a = b then 1 else 0) := by rw [zset.single_apply]
+    _ = if f a = b then m a else 0 := by split_ifs <;> simp
+
+lemma map_is_card (f : A → B) (s : Finset A) (b : B) :
+    zset.map f (zset.from_set s) b = (s.val.map f).count b := by
+  sorry
+
+lemma map_at_nonneg (f : A → B) (m : Z[A]) (b : B) (hpos : is_bag m) :
+    0 ≤ zset.map f m b := by
+  sorry
+
+lemma map_at_pos (f : A → B) (m : Z[A]) (b : B) (hpos : is_bag m) :
+    (0 < zset.map f m b) ↔ (∃ a, a ∈ m ∧ f a = b) := by
+  sorry
+
 end zset
