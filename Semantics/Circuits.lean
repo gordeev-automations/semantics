@@ -84,10 +84,10 @@ def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
       simpa using @causal_incremental _ _ _ _ (denote Func Func_denote f) ih
   | lifting f => simpa
   | seq f1 f2 ih1 ih2 =>
-      simpa using @causal_comp_causal _ _ _ _ _ _ (denote Func Func_denote f1) ih1
+      simpa [denote_seq] using @causal_comp_causal _ _ _ _ _ _ (denote Func Func_denote f1) ih1
         (denote Func Func_denote f2) ih2
   | par f1 f2 ih1 ih2 =>
-      simp [denote_par, causal2, uncurry_op, sprod_apply]
+      simp [denote_par, causal2, sprod_apply, uncurry_op]
       intro s1 s1' s2 s2' n h1 h2
       constructor
       · simpa using ih1 s1 s1' n h1
@@ -101,3 +101,10 @@ def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
       constructor
       · apply h1; omega
       · apply h2; omega
+
+theorem seq_assoc (f1 : ckt Func a b) (f2 : ckt Func b c) (f3 : ckt Func c d) :
+    equiv Func Func_denote (ckt.seq (ckt.seq f1 f2) f3) (ckt.seq f1 (ckt.seq f2 f3)) := by
+  unfold equiv; simp
+
+end ckts
+end ckt
