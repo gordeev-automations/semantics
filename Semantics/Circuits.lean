@@ -162,3 +162,206 @@ def is_strict {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : ckt Func a b) 
 theorem seq_assoc (f1 : ckt Func a b) (f2 : ckt Func b c) (f3 : ckt Func c d) :
     equiv Func Func_denote (ckt.seq (ckt.seq f1 f2) f3) (ckt.seq f1 (ckt.seq f2 f3)) := by
   unfold equiv; simp
+
+end ckts
+
+def recursive_opt (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] : ckt Func a b → ckt Func a b
+  | ckt.delay => (opt ckt.delay).getD ckt.delay
+  | ckt.derivative => (opt ckt.derivative).getD ckt.derivative
+  | ckt.integral => (opt ckt.integral).getD ckt.integral
+  | ckt.incremental f => (opt (ckt.incremental f)).getD (ckt.incremental (recursive_opt Func Func_denote opt f))
+  | ckt.lifting f => (opt (ckt.lifting f)).getD (ckt.lifting f)
+  | ckt.seq f1 f2 => (opt (ckt.seq f1 f2)).getD (ckt.seq (recursive_opt Func Func_denote opt f1) (recursive_opt Func Func_denote opt f2))
+  | ckt.par f1 f2 => (opt (ckt.par f1 f2)).getD (ckt.par (recursive_opt Func Func_denote opt f1) (recursive_opt Func Func_denote opt f2))
+  | ckt.feedback F => (opt (ckt.feedback F)).getD (ckt.feedback (recursive_opt Func Func_denote opt F))
+
+@[simp]
+lemma recursive_opt_seq (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    {a b c : Type} [AddCommGroup a] [AddCommGroup b] [AddCommGroup c]
+    (f1 : ckt Func a b) (f2 : ckt Func b c) :
+    recursive_opt Func Func_denote opt (ckt.seq f1 f2) =
+    (opt (ckt.seq f1 f2)).getD (ckt.seq (recursive_opt Func Func_denote opt f1) (recursive_opt Func Func_denote opt f2)) := rfl
+
+@[simp]
+lemma recursive_opt_par (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    {a b c d : Type} [AddCommGroup a] [AddCommGroup b] [AddCommGroup c] [AddCommGroup d]
+    (f1 : ckt Func a b) (f2 : ckt Func c d) :
+    recursive_opt Func Func_denote opt (ckt.par f1 f2) =
+    (opt (ckt.par f1 f2)).getD (ckt.par (recursive_opt Func Func_denote opt f1) (recursive_opt Func Func_denote opt f2)) := rfl
+
+@[simp]
+lemma recursive_opt_feedback (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (F : ckt Func (a × b) b) :
+    recursive_opt Func Func_denote opt (ckt.feedback F) =
+    (opt (ckt.feedback F)).getD (ckt.feedback (recursive_opt Func Func_denote opt F)) := rfl
+
+@[simp]
+lemma recursive_opt_incremental (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : ckt Func a b) :
+    recursive_opt Func Func_denote opt (ckt.incremental f) =
+    (opt (ckt.incremental f)).getD (ckt.incremental (recursive_opt Func Func_denote opt f)) := rfl
+
+lemma opt_or_else_ok (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    (h_opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b] (f1 f2 : ckt Func a b),
+      opt f1 = some f2 → equiv Func Func_denote f2 f1)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] {f1 f2 : ckt Func a b}
+    (heq : equiv Func Func_denote f2 f1) : equiv Func Func_denote ((opt f1).getD f2) f1 := by
+  unfold equiv at heq ⊢
+  cases h : opt f1 with
+  | none => simpa using heq
+  | some val =>
+      simp
+      have h_equiv := h_opt f1 val h
+      unfold equiv at h_equiv
+      rw [h_equiv]
+
+theorem recursive_opt_ok (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], ckt Func a b → Option (ckt Func a b))
+    (h_opt : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b] (f1 f2 : ckt Func a b),
+      opt f1 = some f2 → equiv Func Func_denote f2 f1)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] :
+    ∀ (f : ckt Func a b), equiv Func Func_denote (recursive_opt Func Func_denote opt f) f := by
+  intro f
+  induction f with
+  | delay => apply opt_or_else_ok Func Func_denote opt h_opt; rfl
+  | derivative => apply opt_or_else_ok Func Func_denote opt h_opt; rfl
+  | integral => apply opt_or_else_ok Func Func_denote opt h_opt; rfl
+  | incremental f ih =>
+      simp [recursive_opt]
+      apply opt_or_else_ok Func Func_denote opt h_opt
+      unfold equiv at ih ⊢
+      simp [ih]
+  | lifting f' => apply opt_or_else_ok Func Func_denote opt h_opt; rfl
+  | seq f1 f2 ih1 ih2 =>
+      simp [recursive_opt]
+      apply opt_or_else_ok Func Func_denote opt h_opt
+      unfold equiv at ih1 ih2 ⊢
+      simp [ih1, ih2]
+  | par f1 f2 ih1 ih2 =>
+      simp [recursive_opt]
+      apply opt_or_else_ok Func Func_denote opt h_opt
+      unfold equiv at ih1 ih2 ⊢
+      simp [ih1, ih2]
+  | feedback F ih =>
+      simp [recursive_opt]
+      apply opt_or_else_ok Func Func_denote opt h_opt
+      unfold equiv at ih ⊢
+      simp [ih]
+
+def incrementalize (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] : ckt Func a b → ckt Func a b
+  | ckt.delay => ckt.delay
+  | ckt.derivative => ckt.derivative
+  | ckt.integral => ckt.integral
+  | ckt.incremental c => ckt.incremental (incrementalize Func Func_denote is_linear c)
+  | ckt.lifting f => if is_linear f then ckt.lifting f else ckt.incremental (ckt.lifting f)
+  | ckt.seq c1 c2 => ckt.seq (incrementalize Func Func_denote is_linear c1) (incrementalize Func Func_denote is_linear c2)
+  | ckt.par c1 c2 => ckt.par (incrementalize Func Func_denote is_linear c1) (incrementalize Func Func_denote is_linear c2)
+  | ckt.feedback c => ckt.feedback (incrementalize Func Func_denote is_linear c)
+
+@[simp]
+lemma incrementalize_incremental (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (c : ckt Func a b) :
+    incrementalize Func Func_denote is_linear (ckt.incremental c) =
+    ckt.incremental (incrementalize Func Func_denote is_linear c) := rfl
+
+@[simp]
+lemma incrementalize_lifting (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : Func a b) :
+    incrementalize Func Func_denote is_linear (ckt.lifting f) =
+    if is_linear f then ckt.lifting f else ckt.incremental (ckt.lifting f) := rfl
+
+@[simp]
+lemma incrementalize_seq (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b c : Type} [AddCommGroup a] [AddCommGroup b] [AddCommGroup c]
+    (f1 : ckt Func a b) (f2 : ckt Func b c) :
+    incrementalize Func Func_denote is_linear (ckt.seq f1 f2) =
+    ckt.seq (incrementalize Func Func_denote is_linear f1) (incrementalize Func Func_denote is_linear f2) := rfl
+
+@[simp]
+lemma incrementalize_par (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b c d : Type} [AddCommGroup a] [AddCommGroup b] [AddCommGroup c] [AddCommGroup d]
+    (f1 : ckt Func a b) (f2 : ckt Func c d) :
+    incrementalize Func Func_denote is_linear (ckt.par f1 f2) =
+    ckt.par (incrementalize Func Func_denote is_linear f1) (incrementalize Func Func_denote is_linear f2) := rfl
+
+@[simp]
+lemma incrementalize_feedback (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (F : ckt Func (a × b) b) :
+    incrementalize Func Func_denote is_linear (ckt.feedback F) =
+    ckt.feedback (incrementalize Func Func_denote is_linear F) := rfl
+
+theorem incrementalize_ok (Func : ∀ (a b : Type) [AddCommGroup a] [AddCommGroup b], Type)
+    (Func_denote : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → (a → b))
+    (is_linear : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b], Func a b → Bool)
+    (is_linear_ok : ∀ {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : Func a b),
+      is_linear f → ∀ (x y : a), Func_denote f (x + y) = Func_denote f x + Func_denote f y)
+    {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : ckt Func a b) :
+    denote Func Func_denote (incrementalize Func Func_denote is_linear f) = (denote Func Func_denote f)^Δ := by
+  induction f with
+  | delay => simp [incrementalize]
+  | derivative => simp [incrementalize]
+  | integral => simp [incrementalize]
+  | incremental f ih =>
+      simp [incrementalize, ih]
+  | lifting f' =>
+      simp [incrementalize]
+      split_ifs with h
+      · simp
+        rw [lti_incremental]
+        apply lifting_lti
+        intro x y
+        apply is_linear_ok f' h
+      · simp
+  | seq f1 f2 ih1 ih2 =>
+      simp [incrementalize, ih1, ih2]
+      funext s
+      rw [incremental_comp (denote Func Func_denote f2) (denote Func Func_denote f1)]
+  | par f1 f2 ih1 ih2 =>
+      simp [incrementalize, ih1, ih2]
+      funext s
+      simp [uncurry_op, incremental_unfold]
+      rw [derivative_sprod, integral_fst_comm, integral_snd_comm]
+  | feedback F ih =>
+      simp [incrementalize]
+      have h_causal : causal (uncurry_op (λ x y => denote Func Func_denote F (sprod (x, y)))) := by
+        rw [causal2]
+        intro s1 s1' s2 s2' n h1 h2
+        apply ckt_causal Func Func_denote F
+        intro t ht
+        simp [h1 t ht, h2 t ht]
+      rw [cycle_incremental (λ s α => denote Func Func_denote F (sprod (s, α))) h_causal]
+      simp [ih]
+      refine funext ?_
+      intro s
+      congr
+      funext α
+      rw [incremental_sprod]
+
+end ckt
