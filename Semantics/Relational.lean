@@ -253,3 +253,55 @@ theorem difference_ok (s1 s2 : Finset A) :
   dsimp [zset.to_set, difference]
   simp [distinct, zset.sub_apply, zset.from_set_apply, Finset.mem_sdiff]
   by_cases ha1 : a ∈ s1 <;> by_cases ha2 : a ∈ s2 <;> simp [ha1, ha2]
+
+variable {K : Type} [DecidableEq K]
+
+def group_by (p : A → K) (m : Z[A]) : DFinsupp (λ (_ : K) => Z[A]) :=
+  DFinsupp.mk (m.support.image p) (λ k =>
+    Finsupp.onFinset (m.support.filter (λ a => p a = k))
+      (λ a => if p a = k then m a else 0)
+      (λ a ha => by
+        have : (if p a = k then m a else 0) ≠ 0 := ha
+        split_ifs at this with hpa
+        · simp [hpa, Finset.mem_filter, Finsupp.mem_support_iff, this]
+        · simp at this))
+
+@[simp]
+lemma group_by_apply (p : A → K) (m : Z[A]) (k : K) (a : A) :
+    group_by p m k a = if p a = k then m a else 0 := by
+  unfold group_by
+  by_cases hk : k ∈ Finset.image p m.support
+  · simp [hk]
+  · simp [hk]
+    by_cases hpa : p a = k
+    · have ha_support : a ∉ m.support := by
+        intro ha
+        apply hk
+        exact Finset.mem_image.mpr ⟨a, ha, hpa⟩
+      have ha_not_mem : a ∉ (m : Z[A]) := by
+        rw [elem_eq]
+        exact ha_support
+      have ha_zero : m a = 0 := (not_elem_mp a m).mp ha_not_mem
+      simp [ha_zero]
+    · simp
+
+lemma group_by_support (p : A → K) (m : Z[A]) (k : K) :
+    (group_by p m k).support = m.support.filter (λ a => p a = k) := by
+  unfold group_by
+  by_cases hk : k ∈ Finset.image p m.support
+  · simp [hk]
+  · have hempty : m.support.filter (λ a => p a = k) = ∅ := by
+      ext a; simp; intro ha_support hpa; exact hk (Finset.mem_image.mpr ⟨a, ha_support, hpa⟩)
+    simp [hk, hempty]
+
+lemma elem_group_by (p : A → K) (m : Z[A]) (k : K) (a : A) :
+    a ∈ group_by p m k ↔ p a = k ∧ a ∈ m := by
+  rw [elem_mp, elem_mp]
+  simp
+
+lemma group_by_linear (p : A → K) (m1 m2 : Z[A]) :
+    group_by p (m1 + m2) = group_by p m1 + group_by p m2 := by
+  refine DFinsupp.ext (λ k => ?_)
+  refine Finsupp.ext (λ a => ?_)
+  simp
+  split_ifs <;> simp
