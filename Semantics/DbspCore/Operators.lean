@@ -1,20 +1,50 @@
 import Semantics.DbspCore.Stream
 
+/-
+comment from the original Lean3 source:
+
+/-!
+# DBSP operators
+
+We define the DBSP core constructs (lifting, delay, and fixpoints) and the associated
+properties of causality, time invariance, and strict causality. This file defines properties
+over `stream a` that only depend on the existence of an arbitrary "zero" element `0 : a`.
+This zero need not have particular properties.
+
+NOTE: paper implicitly assumes groups throughout, here we are able to weaken that assumption.
+-/
+
+-/
+
 universe u v
 
+-- comment from the original Lean3 source:
+-- /-- An operator is a function between streams. -/
 @[reducible]
 def Operator (a b : Type u) : Type u := stream a → stream b
 
+-- comment from the original Lean3 source:
+-- /-- An operator2 is a function on two streams. This is isomorphic to
+-- `operator (a × b) c`, but in Lean this is easier to use; there may be a better way
+-- to use the uncurried version to avoid defining this specially. -/
 @[reducible]
 def Operator2 (a b c : Type u) : Type u := stream a → stream b → stream c
 
+-- comment from the original Lean3 source:
+-- /-- ↑↑f turns an ordinary function into an operator by pointwise lifting.
+-- The paper uses ↑f for this notion, but that means a different notion (also called lift)
+-- in mathlib. -/
 def lifting {a b : Type} (f : a → b) : Operator a b := λ s n => f (s n)
 
+-- comment from the original Lean3 source:
+-- lifting binds very tightly (similar to ⁻¹), so that ↑↑f x is (↑↑f) x
 prefix:max "↑↑" => lifting
 
 @[simp]
 lemma lifting_eq {a b : Type} (f : a → b) (s : stream a) (n : Nat) : (↑↑f) s n = f (s n) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- Lift a curried function. See [lifting]. -/
 def lifting2 {a b c : Type} (f : a → b → c) : Operator2 a b c := λ s1 s2 n => f (s1 n) (s2 n)
 
 prefix:max "↑²" => lifting2
@@ -30,6 +60,15 @@ variable {a : Type} [Zero a]
 variable {b : Type} [Zero b]
 variable {c : Type} [Zero c]
 
+-- comment from the original Lean3 source:
+-- note that we will overload 0 for
+-- - 0 : ℕ
+-- - 0 : a (the group element)
+-- - 0 : stream a (which is just [λ _, (0:a)])
+
+-- comment from the original Lean3 source:
+-- /-- Product of two streams as a single stream. This is part of how multi-argument versions
+-- are formalized, which is more explicit than in the paper. -/
 def sprod {a b : Type} (s : stream a × stream b) : stream (a × b) := λ n => (s.1 n, s.2 n)
 
 instance : CoeTC (stream a × stream b) (stream (a × b)) := ⟨λ s n => (s.1 n, s.2 n)⟩
@@ -37,6 +76,8 @@ instance : CoeTC (stream a × stream b) (stream (a × b)) := ⟨λ s n => (s.1 n
 @[simp] lemma sprod_apply (s : stream a × stream b) (n : Nat) : (sprod s) n = (s.1 n, s.2 n) := rfl
 @[simp] lemma sprod_coe_unfold (s : stream a × stream b) (n : Nat) : ((s : stream (a × b)) n) = (s.1 n, s.2 n) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- Convert a curried [operator2] into an ordinary [operator] over a tuple. -/
 def uncurry_op (T : Operator2 a b c) : Operator (a × b) c := λ s => T (↑↑Prod.fst s) (↑↑Prod.snd s)
 
 lemma uncurry_op_intro (T : Operator2 a b c) (s1 : stream a) (s2 : stream b) : T s1 s2 = uncurry_op T (s1, s2) := by
@@ -53,6 +94,10 @@ theorem lifting2_comp {a b c d e : Type} (f : a → c) (g : b → d) (T : c → 
 theorem lifting2_comp' {a b c d e : Type} (f : a → c) (g : b → d) (T : c → d → e) :
     (↑² (λ x y => T (f x) (g y))) = λ s1 s2 => (↑²T) ((↑↑f) s1) ((↑↑g) s2) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- The delay operator `delay` (written z⁻¹ in the paper) is a fundamental DBSP operator
+-- that shifts a stream over by one time step. For `t=0` it inserts a zero element, which is
+-- the main reason a `0 : a` (expressed with `Zero a` here) is required. -/
 def delay : Operator a a := λ s t => if t = 0 then 0 else s (t - 1)
 
 @[simp] lemma delay_t_0 (s : stream a) : delay s 0 = 0 := rfl
@@ -71,13 +116,28 @@ lemma delay_eq_at (s1 s2 : stream a) (t : Nat) (heq : 0 < t → s1 (t - 1) = s2 
   · rfl
   · apply heq; omega
 
+-- comment from the original Lean3 source:
+-- /-- Time invariance intuitively expresses that an operator does not depend on the exact
+-- time, only the sequence. It is expressed by saying that `S ∘ delay = delay ∘ S`, that is,
+-- that the operator commutes with delay (see [time_invariant_comp] for a proof that this
+-- definition equals that one). Essentially all operators considered in DBSP are time invariant
+-- (although this may not be strictly necessary). -/
 def time_invariant (S : Operator a b) := ∀ s, S (delay s) = delay (S s)
 
+-- comment from the original Lean3 source:
+-- /-- Show [time_invariant] is equivalent to the definition in the paper.
+-- The definition of [time_invariant] is easier to use in Lean since it can be used
+-- directly as a rewrite, whereas composed functions don't appear syntactically in proofs. -/
 lemma time_invariant_comp (S : Operator a b) : time_invariant S ↔ S ∘ delay = delay ∘ S := by
   constructor
   · intro h; funext s; simp; rw [h]
   · intro h s; exact congrArg (· s) h
 
+-- comment from the original Lean3 source:
+-- /-- Characterizes time invariance for lifted operators: they must satisfy the
+-- "zero preservation property", namely `f 0 = 0`. This arises because the delay
+-- inserts a 0 at `delay (S ↑↑f) 0`, and the function must do the same in
+-- `S (delay (↑↑ f)) 0`. -/
 theorem lifting_time_invariance (f : a → b) : time_invariant (lifting f) ↔ f 0 = 0 := by
   unfold time_invariant
   constructor
@@ -122,6 +182,12 @@ theorem lifting2_time_invariant (f : a → b → c) : time_invariant (uncurry_op
     · simp [h0]
     · rfl
 
+-- comment from the original Lean3 source:
+-- /-- A causal operator intuitively depends at time `t` only on previous inputs.
+-- Note that an operator can use its input at time `t` itself; imagine all operators
+-- operate synchronously, and we compute all of them before emitting the output.
+-- The formal definition says that if two streams agree up to time t, then S must
+-- return the same result at time t for both. -/
 def causal (S : Operator a b) := ∀ (s s' : stream a), ∀ t, agree_upto t s s' → S s t = S s' t
 
 @[simp]
@@ -146,6 +212,10 @@ lemma causal_to_agree (S : Operator a b) : causal S ↔ (∀ s1 s2 n, agree_upto
   · intro h s1 s2 n heq; apply causal_respects_agree_upto S h; assumption
   · intro h s1 s2 t hagree; apply (h s1 s2 t hagree) t; omega
 
+-- comment from the original Lean3 source:
+-- More convenient definition of causal for two-argument operators. `causal
+-- (uncurry_op T)` is a convenient way to re-use the definition of causal, but
+-- this is easier to use for the curried operator directly.
 lemma causal2 (T : Operator2 a b c) : causal (uncurry_op T) ↔
     (∀ s1 s1' s2 s2' n, agree_upto n s1 s1' → agree_upto n s2 s2' → T s1 s2 n = T s1' s2' n) := by
   constructor
@@ -186,8 +256,16 @@ lemma lifting_lifting2_comp {d : Type} [Zero d] (f : c → d) (g : a → b → c
 
 lemma uncurry_op_lifting2 (f : a → b → c) : uncurry_op (↑²f) = lifting (λ (xy : a × b) => f xy.1 xy.2) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- Strictly causal. Similar to [causal], a strictly causal (or simply _strict_)
+-- operator depends only on past inputs; unlike causal, a strict operator at time `n`
+-- can depend only on `t < n` and not `n` itself. -/
 def strict (S : Operator a b) := ∀ (s s' : stream a), ∀ t, (∀ i < t, s i = s' i) → S s t = S s' t
 
+-- comment from the original Lean3 source:
+-- /-- Strictly causal operators have a unique output at time 0 (because they aren't
+-- allowed to depend on the input at time 0), but it need not actually be 0.
+-- That requirement can come from [time_invariant]. -/
 theorem strict_unique_zero (S : Operator a b) (h : strict S) (s s' : stream a) : S s 0 = S s' 0 := by
   apply h; intro i hcontra; exfalso; omega
 
@@ -227,6 +305,15 @@ lemma delay_succ_upto (s1 s2 : stream a) (n : Nat) (heq : agree_upto n s1 s2) :
   | inl ht => subst ht; rfl
   | inr ht => rw [if_neg (by omega), if_neg (by omega)]; apply heq; omega
 
+-- comment from the original Lean3 source:
+-- To construct the fixpoint of F, we first define nth F n, which is
+-- F (F ... (F 0)) with (n+1) copies of F. The fixpoint [fix] turns out to be
+-- `nth F n n` — the nth iterate is correct up to time n.
+--
+-- We apply F at the bottom so that fix F 0 is given by F rather than being
+-- forced to be (0 : a). This seems to generalize the paper, which doesn't
+-- consider such operators! (The assumption that everything is time invariant
+-- forces operators to have F 0 0 = 0, as proven in [time_invariant_0_0].)
 private def nth (F : Operator a a) : Nat → stream a
   | 0 => F 0
   | n+1 => F (nth F n)
@@ -234,6 +321,14 @@ private def nth (F : Operator a a) : Nat → stream a
 @[simp] lemma nth_0 (F : Operator a a) : nth F 0 = F 0 := rfl
 @[simp] lemma nth_succ (F : Operator a a) (n : Nat) : nth F n.succ = F (nth F n) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- `fix (α, F α)` for a [strict] operator `F` is a fundamental operator that
+-- implements a form of recursion. It is a fixpoint in that `fix F` is a solution to
+-- `α = F(α)`. When `F` is [strict], this recursion is well-defined:
+-- `fix F = F (fix F)` (see [fix_eq]), and the solution is unique (see [fix_unique]).
+--
+-- Note that in this formalization, `fix F` always produces _some_ stream; however,
+-- if F is not strict, then it need not satisfy `fix F = F (fix F)`. -/
 def fix (F : Operator a a) : stream a := λ t => nth F t t
 
 @[simp] lemma fix_0 (F : Operator a a) : fix F 0 = F 0 0 := rfl
@@ -267,6 +362,12 @@ theorem fix_eq (F : Operator a a) (hstrict : strict F) : fix F = F (fix F) := by
   rcases h with ⟨_, h_unfold⟩
   apply h_unfold t; omega
 
+-- comment from the original Lean3 source:
+-- We show two solutions α to α = F(α) are equal, from which obviously
+-- they are all equal to fix F, which is one such solution from [fix_eq].
+--
+-- Users will typically want the special case of [fix_unique], which is written
+-- in terms of our particular solution [fix].
 theorem fixpoints_unique (F : Operator a a) (hstrict : strict F) (α β : stream a)
     (hα : α = F α) (hβ : β = F β) : α = β := by
   rw [agree_everywhere_eq]; intro n

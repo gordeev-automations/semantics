@@ -11,6 +11,9 @@ noncomputable section
 section recursion
 
 variable {A : Type} [DecidableEq A]
+
+-- comment from the original Lean3 source:
+-- idea is that we're supposed to compute O such that R(O) = O
 variable (R : Z[A] → Z[A])
 
 private def approxs : stream Z[A] :=
@@ -87,6 +90,8 @@ noncomputable def naive : Z[B] → Z[A] :=
 noncomputable def seminaive : Z[B] → Z[A] :=
   fun i => ∫ (fix (fun (o : stream Z[A]) => (↑²R)^Δ2 (δ0 i) (delay o)))
 
+-- comment from the original Lean3 source:
+-- hack to make the change work (need a better way to introduce incremental)
 theorem seminaive_equiv : seminaive R = naive R := by
   ext x
   unfold naive seminaive

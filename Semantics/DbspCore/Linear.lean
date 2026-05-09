@@ -4,6 +4,19 @@ import Mathlib.Algebra.Group.Pi.Basic
 import Mathlib.Algebra.Ring.Basic
 import Mathlib.Tactic
 
+/-
+comment from the original Lean3 source:
+
+/-!
+# Linearity, differentiation, and integration
+
+This file extends DBSP with two key operators: differentiation and integration.
+These are based on the idea of linearity, a property of streams over Abelian
+(commutative) groups.
+-/
+
+-/
+
 variable {a : Type} [AddCommGroup a]
 variable {b : Type} [AddCommGroup b]
 variable {c : Type} [AddCommGroup c]
@@ -67,6 +80,9 @@ lemma lti_operator_zpp (S : Operator a b) (h : lti S) : S 0 0 = 0 :=
   time_invariant_0_0 S h.2
 
 /-- Bilinearity: linear in each argument. -/
+-- comment from the original Lean3 source:
+-- /-- A function of two arguments is bilinear if it is linear in each argument
+-- separately (holding the other constant). A classic example is multiplication. -/
 def bilinear {α β γ : Type u} [AddCommGroup α] [AddCommGroup β] [AddCommGroup γ] (f : α → β → γ) :=
   (∀ x1 x2 y, f (x1 + x2) y = f x1 y + f x2 y) ∧
   (∀ x y1 y2, f x (y1 + y2) = f x y1 + f x y2)
@@ -91,14 +107,30 @@ theorem mul_Z_bilinear : bilinear (lifting2 (λ (z1 z2 : ℤ) => z1 * z2)) := by
   apply lifting_bilinear
   constructor <;> intro _ _ _ <;> simp <;> ring
 
+-- comment from the original Lean3 source:
+-- NOTE: it is important to take {a: Type} since we don't want to assume the
+-- group and ring structures over a separately, we need the group structure to
+-- be the one from the ring
 theorem mul_ring_bilinear {a : Type} [Ring a] : bilinear (lifting2 (λ (z1 z2 : a) => z1 * z2)) := by
   apply lifting_bilinear
   constructor
   · intro _ _ _; simp; rw [right_distrib]
   · intro _ _ _; simp; rw [left_distrib]
 
+-- comment from the original Lean3 source:
+-- A "feedback" circuit that keeps adding its output from the previous time step,
+-- defined using a fixpoint. To be well-defined, `S` must be causal.
+-- ```
+--        ┌─────┐
+--   s ───▶ + ───▶│  S  │───▶ α
+--        ▲        └─────┘   │
+--        │    ┌─────┐       │
+--        │    │delay│◀──────┘
+--        └────└─────┘
+-- ```
 def feedback (S : Operator a a) : Operator a a := λ s => fix (λ α => S (s + delay α))
 
+-- comment from the original Lean3 source:
 theorem feedback_strict {S : Operator a a} (hcausal : causal S) (s : stream a) :
     strict (λ (α : stream a) => S (s + delay α)) := by
   apply feedback_ckt_body_strict delay delay_strict (λ s' t => S (s' + t))
@@ -108,6 +140,9 @@ theorem feedback_strict {S : Operator a a} (hcausal : causal S) (s : stream a) :
   intro i hle; simp [add_apply]
   rw [h1 i (by omega), h2 i (by omega)]
 
+-- comment from the original Lean3 source:
+-- /-- As long as `S` is [causal], the body of the feedback loop is strict and
+-- [feedback] can be unfolded according to its recursive definition. -/
 theorem feedback_unfold (S : Operator a a) (hcausal : causal S) (s : stream a) :
     feedback S s = S (s + delay (feedback S s)) := by
   unfold feedback
@@ -133,6 +168,8 @@ lemma agree_upto_respects_sub (s1 s2 s1' s2' : stream a) (n : Nat)
     (h1 : agree_upto n s1 s1') (h2 : agree_upto n s2 s2') : agree_upto n (s1 - s2) (s1' - s2') := by
   intro t hle; simp [sub_apply, h1 t hle, h2 t hle]
 
+-- comment from the original Lean3 source:
+-- TODO: can we give a general characterization of time invariance of fixpoints?
 theorem feedback_time_invariant (S : Operator a a) (hcausal : causal S) (hti : time_invariant S) :
     time_invariant (feedback S) := by
   intro s
@@ -198,6 +235,11 @@ theorem feedback_lti (S : Operator a a) (hcausal : causal S) (hlti : lti S) : lt
   · apply feedback_time_invariant S hcausal hlti.2
 
 /-- The derivative operator `D`. `(D s)(t) = s(t) - s(t - 1)`, with `(D s)(0) = s(0)`. -/
+-- comment from the original Lean3 source:
+-- /-- The derivative operator, written simply `D`, is a core operator in DBSP.
+-- It "differentiates" a stream: `(D s)(t) = s(t) - s(t - 1)` (with `(D s)(0) = 0`),
+-- producing a stream of what we can think of as changes, although both the input and
+-- output are streams of a's. Theorem names related to the derivative will use 'derivative'. -/
 def D : Operator a a := λ s => s - delay s
 
 @[simp]
@@ -223,6 +265,11 @@ lemma derivative_linear : linear (@D a _) := by
 lemma derivative_lti : lti (@D a _) := ⟨derivative_linear, derivative_time_invariant⟩
 
 /-- The integral operator `I`. Takes a stream of changes and computes the sum. -/
+-- comment from the original Lean3 source:
+-- /-- The integral operator is another fundamental operator in DBSP. It takes a
+-- stream of changes and computes the sum of the changes so far; this is implemented
+-- recursively with a fixpoint. Theorem names will use 'integral' even though the
+-- operator is named I. -/
 def I : Operator a a := feedback id
 
 private lemma id_causal : causal (@id (stream a)) := by
@@ -255,6 +302,8 @@ def sum_vals (s : stream a) : Nat → a
 @[simp] lemma sum_vals_0 (s : stream a) : sum_vals s 0 = 0 := rfl
 @[simp] lemma sum_vals_1 (s : stream a) : sum_vals s 1 = s 0 := by unfold sum_vals; simp
 
+-- comment from the original Lean3 source:
+-- The sum of an all-zero stream is zero.
 lemma sum_vals_zero (s : stream a) (hz : ∀ n, s n = 0) (n : Nat) : sum_vals s n = 0 := by
   induction n with
   | zero => simp
@@ -330,6 +379,8 @@ lemma d_i_comp : D ∘ I = @id (stream a) := by funext s; simp
 theorem lifting_linear (f : a → b) (hlin : ∀ x y, f (x + y) = f x + f y) : linear (↑↑f) := by
   intro x y; ext t; simp; apply hlin
 
+-- comment from the original Lean3 source:
+-- convenience for generating lti theorems
 theorem lifting_lti (f : a → b) (hlin : ∀ x y, f (x + y) = f x + f y) : lti (↑↑ f) := by
   constructor
   · apply lifting_linear f hlin

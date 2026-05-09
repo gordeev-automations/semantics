@@ -1,6 +1,26 @@
 import Mathlib.Tactic
 
+/-
+comment from the original Lean3 source:
+
+/-!
+# Streams
+
+Definition of streams and some basic properties. We don't use mathlib streams because we
+hardly need any definitions from it.
+
+A stream over a type `a` is a `ℕ → a`.
+
+Defines `agree_upto n s s'`, usually written with the notation `s ==n== s'` in the paper,
+which says that s and s' agree on all indices in 0..n (inclusive).
+-/
+
+-/
+
 /-- A stream is an infinite sequence of elements from `a`. -/
+-- comment from the original Lean3 source:
+-- /-- The indices usually use the metavariable `t`, meant to represent (a discrete notion
+-- of) time. -/
 def stream (a : Type u) : Type u := Nat → a
 
 variable {a : Type u}
@@ -60,6 +80,10 @@ lemma agree_upto_extend (n : Nat) (s s' : stream a)
 namespace cutting
 
 variable [Zero a]
+
+-- comment from the original Lean3 source:
+-- We don't use this theory because everything is based on [agree_upto], but
+-- formalize a little bit from the paper.
 
 /-- Construct a stream that matches `s` up to time `t` and is 0 afterward. -/
 def cut (s : stream a) (t : Nat) : stream a := λ i => if i < t then s i else 0

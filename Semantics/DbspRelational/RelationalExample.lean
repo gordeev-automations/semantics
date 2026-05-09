@@ -39,6 +39,8 @@ def V : Z[S.T] → Z[S.R] → Z[S.T1X × S.T2Y] :=
     (zset.map (πxy S)
       (equi_join Prod.snd Prod.fst (t1 S t) (t2 S r)))
 
+-- comment from the original Lean3 source:
+-- set up optimizations
 def pos_equiv {A B : Type} [DecidableEq A] [DecidableEq B] (f1 f2 : Z[A] → Z[B]) :=
   ∀ i, is_bag i → f1 i = f2 i
 
@@ -81,6 +83,8 @@ def t2_opt : Z[S.R] → Z[S.Id × S.T2Y] := (t2_opt_goal S).witness
 
 lemma t2_opt_ok : t2 S =≤= t2_opt S := (t2_opt_goal S).pf
 
+-- comment from the original Lean3 source:
+-- The optimized ℤ-set query from the paper
 def Vopt (t1 : Z[S.T]) (t2 : Z[S.R]) : Z[S.T1X × S.T2Y] :=
   distinct $ zset.map (πxy S)
     (equi_join Prod.snd Prod.fst
@@ -116,6 +120,8 @@ lemma v_lifted : ↑²(Vopt S) =
     (↑↑(zset.map S.π1) (↑↑(filter S.σT) t1))
     (↑↑(zset.map S.π2) (↑↑(filter S.σR) t2)))) := rfl
 
+-- comment from the original Lean3 source:
+-- This is the intermediate incremental circuit
 def VΔ1 (t1 : stream Z[S.T]) (t2 : stream Z[S.R]) : stream Z[S.T1X × S.T2Y] :=
   (↑↑distinct)^Δ $ ↑↑(zset.map (πxy S)) $ (↑²(equi_join Prod.snd Prod.fst))^Δ2
     (↑↑(zset.map S.π1) (↑↑(filter S.σT) t1))

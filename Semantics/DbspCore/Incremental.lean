@@ -1,15 +1,40 @@
 import Semantics.DbspCore.Linear
 
+/-
+comment from the original Lean3 source:
+
+/-!
+# Incremental version of an operator
+
+A key idea of DBSP is to define for any `Q: operator a b` an incremental version of it,
+`Q^Δ := D ∘ Q ∘ I`. Notice that `Q^Δ : operator a b` — it has the same type as `Q`, but it
+takes as input a stream of changes and outputs a stream of diffs.
+-/
+
+-/
+
 variable {a : Type} [AddCommGroup a]
 variable {b : Type} [AddCommGroup b]
 variable {c : Type} [AddCommGroup c]
 
+-- comment from the original Lean3 source:
+-- /-- The core definition of DBSP is the incremental version of an operator Q, Q^Δ.
+-- If we think of the operator Q as a transformation on databases, Q^Δ operates on a stream
+-- of changes and outputs a stream of changes. It does this by simply integrating the input,
+-- applying Q, and differentiating the output. The power of DBSP comes from re-arranging
+-- incremental computations to produce more efficient plans. -/
 def incremental (Q : Operator a b) : Operator a b := λ s => D (Q (I s))
 
+-- comment from the original Lean3 source:
+-- applied version of incremental that can be useful for rewriting
 lemma incremental_unfold (Q : Operator a b) (s : stream a) : incremental Q s = D (Q (I s)) := rfl
 
+-- comment from the original Lean3 source:
+-- /-- A version of incremental for curried operators, defined directly. Written T^Δ2. -/
 def incremental2 (T : Operator2 a b c) : Operator2 a b c := λ s1 s2 => D (T (I s1) (I s2))
 
+-- comment from the original Lean3 source:
+-- applied version of incremental2 that can be useful for rewriting
 lemma incremental2_unfold (Q : Operator2 a b c) (s1 : stream a) (s2 : stream b) :
     incremental2 Q s1 s2 = D (Q (I s1) (I s2)) := rfl
 
@@ -399,6 +424,10 @@ lemma lifting2_incremental_comp_2 {d e : Type} [AddCommGroup d] [AddCommGroup e]
 
 section bilinear
 
+-- comment from the original Lean3 source:
+-- This theorem is much more clearly stated using the metavariables a, b, c for
+-- (to match the paper), so here we instead use α, β, γ for the types.
+
 variable {α : Type} [AddCommGroup α]
 variable {β : Type} [AddCommGroup β]
 variable {γ : Type} [AddCommGroup γ]
@@ -408,6 +437,9 @@ variable (times : Operator2 α β γ)
 def times_incremental : stream α → stream β → stream γ :=
   λ a b => times a b + times (I (delay a)) b + times a (I (delay b))
 
+-- comment from the original Lean3 source:
+-- this calculation is almost a transcription of the paper proof in
+-- https://github.com/vmware/database-stream-processor/blob/main/doc/spec.pdf
 theorem bilinear_incremental (hti : time_invariant (uncurry_op times)) (hbil : bilinear times) :
     times^Δ2 = times_incremental times := by
   funext a b
@@ -437,6 +469,8 @@ theorem bilinear_incremental (hti : time_invariant (uncurry_op times)) (hbil : b
   ext n
   simpa using congrArg (· n) hstream
 
+-- comment from the original Lean3 source:
+-- NOTE: this is a much simpler proof than the one in the paper
 theorem bilinear_incremental_forward_proof (hti : time_invariant (uncurry_op times))
     (hbil : bilinear times) (a : stream α) (b : stream β) :
     times^Δ2 a b = times a b + times (I (delay a)) b + times a (I (delay b)) := by
@@ -449,6 +483,9 @@ theorem bilinear_incremental_forward_proof (hti : time_invariant (uncurry_op tim
   repeat (first | rw [hbil.1] | rw [hbil.2])
   abel
 
+-- comment from the original Lean3 source:
+-- variant of [bilinear_incremental_forward_proof] written with [conv] so the
+-- proof itself is readable
 theorem bilinear_incremental_short_paper_proof (hti : time_invariant (uncurry_op times))
     (hbil : bilinear times) (a : stream α) (b : stream β) :
     times^Δ2 a b = times a b + times (I (delay a)) b + times a (I (delay b)) := by

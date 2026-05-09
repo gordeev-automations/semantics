@@ -3,6 +3,33 @@ import Mathlib.Data.Int.Basic
 import Mathlib.Data.Finset.Basic
 import Mathlib.Tactic
 
+/-
+comment from the original Lean3 source:
+
+/-!
+# Z-sets
+
+The type `Z[A]` is called a Z-set over elements of type A, which we can think of as a
+collection of rows of type A. However, Z-sets are more general in that they allow *integer
+multiplicities*; multiplicities greater than 1 correspond to duplicates, while negative
+multiplicities correspond to retractions or deletions. Hence `Z[A]` can be used not only to
+represent a table with rows of type A but also changes to such a table.
+
+Formally `Z[A]` is modeled as a function `A → ℤ` with finite support; that is, only finitely
+many elements have non-zero multiplicity. This is necessary to support well-defined summations
+over Z-sets.
+
+`Z[A]` has a group structure that is essentially inherited from ℤ (the operations are all
+pointwise). Similarly, it has a partial ordering where `m1 ≤ m2 := ∀ x, m1 x ≤ m2 x`.
+
+Note that `Z[A]` is isomorphic to the free abelian group over `A`, so it is in a formal sense
+the minimum needed to give `A` a group structure.
+
+In this Lean 4 port, we use `Finsupp` instead of the original `DFinsupp` for a cleaner API.
+-/
+
+-/
+
 noncomputable section
 
 abbrev zset (A : Type) [DecidableEq A] := A →₀ ℤ
@@ -45,6 +72,9 @@ lemma insert_apply (a : A) (m : Z[A]) (a' : A) :
   have : (insert a m : Z[A]) = m + Finsupp.single a 1 := rfl
   rw [this, add_apply, Finsupp.single_apply]
 
+-- comment from the original Lean3 source:
+-- TODO: data.dfinsupp.order does contain a partial_order, but it had some weird
+-- behavior
 instance : PartialOrder Z[A] := {
   le := λ m1 m2 => ∀ a, m1 a ≤ m2 a
   le_refl := by intro m a; exact le_refl _
@@ -59,6 +89,10 @@ instance : PartialOrder Z[A] := {
 }
 
 lemma zset_le_ext (m1 m2 : Z[A]) : (m1 ≤ m2) = (∀ a, m1 a ≤ m2 a) := rfl
+
+-- comment from the original Lean3 source:
+-- TODO: how do I define `ordered_add_comm_group Z[A]` by just extending the existing
+-- instances?
 
 instance : Membership A Z[A] := ⟨λ (z : zset A) (x : A) => x ∈ z.support⟩
 
@@ -95,6 +129,10 @@ lemma to_from_set (s : Finset A) : (zset.from_set s).to_set = s := by
 
 def is_set (m : Z[A]) := ∀ a, a ∈ m → m a = 1
 
+-- comment from the original Lean3 source:
+-- Unlike the paper, we use [is_bag] for the property on ℤ-sets, [fun_positive] for the
+-- property on functions, [positive] for streams, and [is_positive] for the property on
+-- operators.
 def is_bag (m : Z[A]) := 0 ≤ m
 
 def fun_positive {A B : Type} [DecidableEq A] [DecidableEq B] (f : Z[A] → Z[B]) :=
@@ -106,6 +144,9 @@ def fun_positive2 {A B C : Type} [DecidableEq A] [DecidableEq B] [DecidableEq C]
 
 lemma elem_mp (m : Z[A]) (a : A) : a ∈ m ↔ m a ≠ 0 := by
   rw [elem_eq]; simp
+
+-- comment from the original Lean3 source:
+-- mp stands for multiplicity, the result of applying a zset to an element
 
 lemma not_elem_mp (a : A) (m : Z[A]) : a ∉ m ↔ m a = 0 := by
   rw [elem_eq]; simp
@@ -156,6 +197,11 @@ lemma support_single (a : A) : ({a} : Z[A]).support = {a} := by
 
 variable {B : Type} [DecidableEq B]
 
+-- comment from the original Lean3 source:
+-- map is sufficiently complex and specific to the zset representation that we
+-- define it here and prove some basic properties, from which it is much easier
+-- to reason about it as a relational operator
+
 def flatmap (f : A → Z[B]) (m : Z[A]) : Z[B] :=
   Finsupp.sum m (λ a n => n • f a)
 
@@ -204,6 +250,10 @@ lemma map_is_card (f : A → B) (s : Finset A) (b : B) :
   simpa [Finset.card, Finset.filter_val, eq_comm]
 
 namespace finset
+
+-- comment from the original Lean3 source:
+-- `Finset.sum_nonneg` and `Finset.sum_pos` are not available as standard lemmas
+-- for ℤ in mathlib, so we prove them here.
 
 lemma sum_nonneg (s : Finset A) (f : A → ℤ) (h : ∀ x ∈ s, 0 ≤ f x) : 0 ≤ s.sum f := by
   induction s using Finset.induction_on with

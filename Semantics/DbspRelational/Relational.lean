@@ -203,6 +203,11 @@ end equi_join
 
 end product
 
+-- comment from the original Lean3 source:
+-- TODO: paper says intersection can be defined as a special case of an
+-- equijoin, but this construction requires projecting A × A → A (where both are
+-- equal due to the filter), and it's not obvious that project preserves
+-- bilinearity. In any case the direct definition is straightforward.
 section intersect
 
 def intersect (m1 m2 : Z[A]) : Z[A] := {
@@ -303,6 +308,8 @@ lemma group_by_linear (p : A → K) (m1 m2 : Z[A]) :
   simp
   split_ifs <;> simp
 
+-- comment from the original Lean3 source:
+-- A few properties about [distinct]
 lemma filter_distinct_comm (p : A → Prop) [DecidablePred p] (i : Z[A]) :
     filter p (distinct i) = distinct (filter p i) := by
   ext a; simp; split_ifs <;> try omega <;> simp

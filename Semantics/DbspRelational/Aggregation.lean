@@ -25,6 +25,8 @@ theorem count'_ok (s : Finset A) : zset.to_set (count' (zset.from_set s)) = {(s.
 
 namespace zset
 
+-- comment from the original Lean3 source:
+-- NOTE: this could be generalized to any vector space with ℤ as its constants
 protected def sum (m : Z[ℚ]) : ℚ := Finsupp.sum m (λ a n => a * (n : ℚ))
 
 def sum' : Z[ℚ] → Z[ℚ] := λ m => {zset.sum m}

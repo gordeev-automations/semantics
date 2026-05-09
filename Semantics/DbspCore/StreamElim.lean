@@ -194,6 +194,7 @@ lemma integral_delta (x : a) : I (δ0 x) = λ _n => x := by
 lemma integral_delta_apply (x : a) (n : Nat) : I (δ0 x) n = x := by
   rw [integral_delta x]
 
+-- comment from the original Lean3 source:
 -- stream_elim_incremental is not provable:
 -- ↑↑(@stream_elim a _)^Δ = ↑↑stream_elim
 -- The issue is that ∫ (I s t) might converge while ∫ (I s (t-1)) diverges
