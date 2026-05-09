@@ -100,8 +100,64 @@ def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
       intro i hi
       simp [sprod_apply, h1 i hi, h2 i hi]
 
-def is_strict (f : ckt Func a b) : {b : Bool // b → strict (denote Func Func_denote f)} := by
-  sorry
+def is_strict {a b : Type} [AddCommGroup a] [AddCommGroup b] (f : ckt Func a b) :
+    {isStrict : Bool // isStrict → strict (denote Func Func_denote f)} :=
+  match f with
+  | ckt.delay => ⟨true, λ _ => by simpa using delay_strict⟩
+  | ckt.derivative => ⟨false, λ h => nomatch h⟩
+  | ckt.integral => ⟨false, λ h => nomatch h⟩
+  | ckt.incremental f' =>
+      match is_strict f' with
+      | ⟨true, h⟩ => ⟨true, λ _ => by
+          have hs : strict (denote Func Func_denote f') := h rfl
+          have hgoal : strict (fun s => D (denote Func Func_denote f' (I s))) :=
+            causal_strict_strict (fun s => denote Func Func_denote f' (I s))
+              (strict_causal_strict I integral_causal (denote Func Func_denote f') hs)
+              D derivative_causal
+          intro s1 s2 n hpre
+          have hh := hgoal s1 s2 n hpre
+          simpa [incremental_unfold] using hh⟩
+      | ⟨false, h⟩ => ⟨false, λ heq => nomatch heq⟩
+  | ckt.lifting f' => ⟨false, λ h => nomatch h⟩
+  | ckt.seq f1 f2 =>
+      match is_strict f1, is_strict f2 with
+      | ⟨true, h1⟩, ⟨true, h2⟩ => ⟨true, λ _ => by
+          have hs1 : strict (denote Func Func_denote f1) := h1 rfl
+          have hs2 : strict (denote Func Func_denote f2) := h2 rfl
+          simpa [denote_seq] using
+            strict_causal_strict (denote Func Func_denote f1)
+              (strict_causal_to_causal _ hs1)
+              (denote Func Func_denote f2) hs2⟩
+      | ⟨true, h1⟩, ⟨false, _⟩ => ⟨true, λ _ => by
+          have hs1 : strict (denote Func Func_denote f1) := h1 rfl
+          simpa [denote_seq] using
+            causal_strict_strict (denote Func Func_denote f1) hs1
+              (denote Func Func_denote f2) (ckt_causal Func Func_denote f2)⟩
+      | ⟨false, _⟩, ⟨true, h2⟩ => ⟨true, λ _ => by
+          have hs2 : strict (denote Func Func_denote f2) := h2 rfl
+          simpa [denote_seq] using
+            strict_causal_strict (denote Func Func_denote f1) (ckt_causal Func Func_denote f1)
+              (denote Func Func_denote f2) hs2⟩
+      | ⟨false, _⟩, ⟨false, _⟩ => ⟨false, λ heq => nomatch heq⟩
+  | ckt.par f1 f2 =>
+      match is_strict f1, is_strict f2 with
+      | ⟨true, h1⟩, ⟨true, h2⟩ => ⟨true, λ _ => by
+          have hs1 : strict (denote Func Func_denote f1) := h1 rfl
+          have hs2 : strict (denote Func Func_denote f2) := h2 rfl
+          simpa [denote_par, uncurry_op, sprod_apply] using (by
+            intro s1 s2 n hpre
+            have h1_val : denote Func Func_denote f1 ((↑↑Prod.fst) s1) n =
+                          denote Func Func_denote f1 ((↑↑Prod.fst) s2) n :=
+              hs1 ((↑↑Prod.fst) s1) ((↑↑Prod.fst) s2) n
+                (λ i hi => congrArg (·.1) (hpre i hi))
+            have h2_val : denote Func Func_denote f2 ((↑↑Prod.snd) s1) n =
+                          denote Func Func_denote f2 ((↑↑Prod.snd) s2) n :=
+              hs2 ((↑↑Prod.snd) s1) ((↑↑Prod.snd) s2) n
+                (λ i hi => congrArg (·.2) (hpre i hi))
+            exact Prod.ext h1_val h2_val)⟩
+      | ⟨_, _⟩, ⟨false, _⟩ => ⟨false, λ heq => nomatch heq⟩
+      | ⟨false, _⟩, ⟨_, _⟩ => ⟨false, λ heq => nomatch heq⟩
+  | ckt.feedback F => ⟨false, λ h => nomatch h⟩
 
 theorem seq_assoc (f1 : ckt Func a b) (f2 : ckt Func b c) (f3 : ckt Func c d) :
     equiv Func Func_denote (ckt.seq (ckt.seq f1 f2) f3) (ckt.seq f1 (ckt.seq f2 f3)) := by
