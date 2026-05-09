@@ -111,6 +111,10 @@ Or import everything at once:
 import Semantics
 ```
 
+## Support
+
+If you find this work useful, consider supporting it at [boosty.to/vladgromov](https://boosty.to/vladgromov/donate).
+
 ## License
 
 Both `Semantics/DbspCore/` and `Semantics/DbspRelational/` are licensed under original BSD-2-Clause.
