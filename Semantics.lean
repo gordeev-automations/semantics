@@ -1,12 +1,2 @@
-import Semantics.Stream
-import Semantics.Operators
-import Semantics.Linear
-import Semantics.Incremental
-import Semantics.ZSet
-import Semantics.Relational
-import Semantics.RelationalIncremental
-import Semantics.StreamElim
-import Semantics.Circuits
-import Semantics.Aggregation
-import Semantics.Recursive
-import Semantics.RelationalExample
+import Semantics.DbspCore
+import Semantics.DbspRelational

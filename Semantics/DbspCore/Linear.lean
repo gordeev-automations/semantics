@@ -1,4 +1,4 @@
-import Semantics.Operators
+import Semantics.DbspCore.Operators
 import Mathlib.Algebra.Group.Defs
 import Mathlib.Algebra.Group.Pi.Basic
 import Mathlib.Algebra.Ring.Basic

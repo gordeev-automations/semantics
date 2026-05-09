@@ -1,4 +1,4 @@
-import Semantics.Stream
+import Semantics.DbspCore.Stream
 
 universe u v
 

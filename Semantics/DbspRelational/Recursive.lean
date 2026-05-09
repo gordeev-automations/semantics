@@ -1,6 +1,6 @@
-import Semantics.Relational
-import Semantics.RelationalIncremental
-import Semantics.StreamElim
+import Semantics.DbspRelational.Relational
+import Semantics.DbspRelational.RelationalIncremental
+import Semantics.DbspCore.StreamElim
 import Mathlib.Logic.Function.Iterate
 import Mathlib.Tactic
 

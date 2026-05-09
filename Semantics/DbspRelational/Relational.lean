@@ -1,5 +1,5 @@
-import Semantics.ZSet
-import Semantics.Linear
+import Semantics.DbspRelational.ZSet
+import Semantics.DbspCore.Linear
 
 open zset
 

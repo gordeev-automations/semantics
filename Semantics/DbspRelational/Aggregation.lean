@@ -1,4 +1,4 @@
-import Semantics.Relational
+import Semantics.DbspRelational.Relational
 
 open zset
 

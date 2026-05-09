@@ -1,5 +1,5 @@
-import Semantics.Relational
-import Semantics.Incremental
+import Semantics.DbspRelational.Relational
+import Semantics.DbspCore.Incremental
 
 open zset
 

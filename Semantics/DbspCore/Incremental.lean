@@ -1,4 +1,4 @@
-import Semantics.Linear
+import Semantics.DbspCore.Linear
 
 variable {a : Type} [AddCommGroup a]
 variable {b : Type} [AddCommGroup b]

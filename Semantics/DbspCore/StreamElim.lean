@@ -1,6 +1,6 @@
-import Semantics.Stream
-import Semantics.Linear
-import Semantics.Incremental
+import Semantics.DbspCore.Stream
+import Semantics.DbspCore.Linear
+import Semantics.DbspCore.Incremental
 
 section zero
 

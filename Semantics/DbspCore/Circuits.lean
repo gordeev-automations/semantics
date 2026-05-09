@@ -1,7 +1,7 @@
-import Semantics.Operators
-import Semantics.Linear
-import Semantics.StreamElim
-import Semantics.Incremental
+import Semantics.DbspCore.Operators
+import Semantics.DbspCore.Linear
+import Semantics.DbspCore.StreamElim
+import Semantics.DbspCore.Incremental
 
 namespace ckt
 
