@@ -182,9 +182,26 @@ lemma integral_zero' (s : stream (stream a)) (t n : Nat) (hz : zero_after (I s t
     have : s t m = D (I s) t m := by simp
     rw [this, hgoal]
 
+lemma integral_delta (x : a) : I (δ0 x) = λ _n => x := by
+  ext t
+  induction t with
+  | zero => simp
+  | succ t ih =>
+      rw [integral_unfold (δ0 x)]
+      simp [add_apply, δ0, delay, ih]
+
+@[simp]
+lemma integral_delta_apply (x : a) (n : Nat) : I (δ0 x) n = x := by
+  rw [integral_delta x]
+
 -- stream_elim_incremental is not provable:
 -- ↑↑(@stream_elim a _)^Δ = ↑↑stream_elim
 -- The issue is that ∫ (I s t) might converge while ∫ (I s (t-1)) diverges
 -- and ∫ (s t) converges. In general, if both integrals on the left-hand side
 -- converge, then the right-hand side converges and the equality holds, but
 -- this is not provable in general without additional assumptions.
+
+variable {b : Type} [AddCommGroup b]
+
+lemma nested_zpp (Q : Operator a b) (hti : time_invariant Q) : ∫ (Q (δ0 0)) = 0 := by
+  rw [δ0_0, time_invariant_zpp Q hti, stream_elim_0]
