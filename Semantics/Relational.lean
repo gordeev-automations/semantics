@@ -50,6 +50,7 @@ lemma distinct_pos : fun_positive (@distinct A _) := by
 lemma distinct_0 : distinct (0 : Z[A]) = 0 := rfl
 
 variable {B : Type} [DecidableEq B]
+variable {C : Type} [DecidableEq C]
 
 def query (A B : Type) [DecidableEq A] [DecidableEq B] := Operator Z[A] Z[B]
 
@@ -127,8 +128,6 @@ end filter
 
 section product
 
-variable {C : Type} [DecidableEq C]
-
 def product (m1 : Z[A]) (m2 : Z[B]) : Z[A × B] := {
   support := Finset.product m1.support m2.support
   toFun := λ ⟨a, b⟩ => m1 a * m2 b
@@ -162,8 +161,6 @@ theorem product_pos : fun_positive2 (product : Z[A] → Z[B] → Z[A × B]) := b
 @[simp]
 lemma product_0 : product (0 : Z[A]) (0 : Z[B]) = (0 : Z[A × B]) := by
   ext x; simp
-
-end product
 
 section equi_join
 
@@ -203,6 +200,8 @@ lemma equi_join_0_r (a : Z[A]) : equi_join π1 π2 a 0 = 0 := by
   ext x; simp
 
 end equi_join
+
+end product
 
 section intersect
 

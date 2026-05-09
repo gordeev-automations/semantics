@@ -52,3 +52,34 @@ theorem distinct_incremental_ok :
   repeat rw [← ite_ite]
   split_ifs <;> omega
 
+variable {B : Type} [DecidableEq B]
+
+@[simp]
+lemma flatmap_incremental (f : A → Z[B]) :
+    (↑↑(zset.flatmap f))^Δ = ↑↑(zset.flatmap f) := by
+  apply lti_incremental
+  apply lifting_lti
+  apply flatmap_linear
+
+@[simp]
+lemma map_incremental (f : A → B) :
+    (↑↑(zset.map f))^Δ = ↑↑(zset.map f) :=
+  flatmap_incremental (λ a => {f a})
+
+variable {C : Type} [DecidableEq C]
+
+theorem equi_join_incremental (π1 : A → C) (π2 : B → C) :
+    (↑²(equi_join π1 π2))^Δ2 = times_incremental (↑²(equi_join π1 π2)) := by
+  rw [bilinear_incremental (↑²(equi_join π1 π2))]
+  · rw [lifting2_time_invariant]
+    simp
+  · apply lifting_bilinear
+    apply equi_join_bilinear
+
+@[simp]
+lemma filter_incremental (p : A → Prop) [DecidablePred p] :
+    (↑↑(filter p))^Δ = ↑↑(filter p) := by
+  apply lti_incremental
+  apply lifting_lti
+  apply filter_linear
+
