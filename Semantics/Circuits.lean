@@ -77,7 +77,7 @@ lemma denote_feedback (F : ckt Func (a × b) b) :
 
 def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
   induction f with
-  | delay => apply delay_causal
+  | delay => simpa using delay_causal
   | derivative => simpa
   | integral => simpa
   | incremental f ih =>
@@ -87,24 +87,19 @@ def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
       simpa [denote_seq] using @causal_comp_causal _ _ _ _ _ _ (denote Func Func_denote f1) ih1
         (denote Func Func_denote f2) ih2
   | par f1 f2 ih1 ih2 =>
-      simp [denote_par, causal2, sprod_apply, uncurry_op]
+      simp [denote_par, causal2, sprod_apply]
       intro s1 s1' s2 s2' n h1 h2
       constructor
       · simpa using ih1 s1 s1' n h1
       · simpa using ih2 s2 s2' n h2
   | feedback F ih =>
       apply feedback_ckt_causal delay delay_strict (λ s α => denote Func Func_denote F (sprod (s, α)))
-      rw [causal2]
-      intro s1 s2 s1' s2' n h1 h2
+      simp [causal2]
+      intro s1 s1' s2 s2' n h1 h2
       apply ih
-      intro m hle; simp
-      constructor
-      · apply h1; omega
-      · apply h2; omega
+      intro i hi
+      simp [sprod_apply, h1 i hi, h2 i hi]
 
 theorem seq_assoc (f1 : ckt Func a b) (f2 : ckt Func b c) (f3 : ckt Func c d) :
     equiv Func Func_denote (ckt.seq (ckt.seq f1 f2) f3) (ckt.seq f1 (ckt.seq f2 f3)) := by
   unfold equiv; simp
-
-end ckts
-end ckt
