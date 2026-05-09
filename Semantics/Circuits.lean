@@ -100,6 +100,9 @@ def ckt_causal (f : ckt Func a b) : causal (denote Func Func_denote f) := by
       intro i hi
       simp [sprod_apply, h1 i hi, h2 i hi]
 
+def is_strict (f : ckt Func a b) : {b : Bool // b → strict (denote Func Func_denote f)} := by
+  sorry
+
 theorem seq_assoc (f1 : ckt Func a b) (f2 : ckt Func b c) (f3 : ckt Func c d) :
     equiv Func Func_denote (ckt.seq (ckt.seq f1 f2) f3) (ckt.seq f1 (ckt.seq f2 f3)) := by
   unfold equiv; simp
