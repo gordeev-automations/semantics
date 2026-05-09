@@ -272,27 +272,25 @@ lemma group_by_apply (p : A → K) (m : Z[A]) (k : K) (a : A) :
   unfold group_by
   by_cases hk : k ∈ Finset.image p m.support
   · simp [hk]
-  · simp [hk]
-    by_cases hpa : p a = k
+  · dsimp
+    split_ifs with hpa
     · have ha_support : a ∉ m.support := by
-        intro ha
-        apply hk
-        exact Finset.mem_image.mpr ⟨a, ha, hpa⟩
-      have ha_not_mem : a ∉ (m : Z[A]) := by
-        rw [elem_eq]
-        exact ha_support
+        intro ha; apply hk; exact Finset.mem_image.mpr ⟨a, ha, hpa⟩
+      have ha_not_mem : a ∉ (m : Z[A]) := by rw [elem_eq]; exact ha_support
       have ha_zero : m a = 0 := (not_elem_mp a m).mp ha_not_mem
       simp [ha_zero]
-    · simp
+    · rfl
 
 lemma group_by_support (p : A → K) (m : Z[A]) (k : K) :
     (group_by p m k).support = m.support.filter (λ a => p a = k) := by
   unfold group_by
   by_cases hk : k ∈ Finset.image p m.support
-  · simp [hk]
-  · have hempty : m.support.filter (λ a => p a = k) = ∅ := by
-      ext a; simp; intro ha_support hpa; exact hk (Finset.mem_image.mpr ⟨a, ha_support, hpa⟩)
-    simp [hk, hempty]
+  · ext a; simp [hk, and_comm]
+  · ext a; simp [hk]
+    intro hma_ne_zero hpa
+    have ha_support : a ∈ m.support := Finsupp.mem_support_iff.mpr hma_ne_zero
+    apply hk
+    exact Finset.mem_image.mpr ⟨a, ha_support, hpa⟩
 
 lemma elem_group_by (p : A → K) (m : Z[A]) (k : K) (a : A) :
     a ∈ group_by p m k ↔ p a = k ∧ a ∈ m := by
@@ -305,3 +303,124 @@ lemma group_by_linear (p : A → K) (m1 m2 : Z[A]) :
   refine Finsupp.ext (λ a => ?_)
   simp
   split_ifs <;> simp
+
+lemma filter_distinct_comm (p : A → Prop) [DecidablePred p] (i : Z[A]) :
+    filter p (distinct i) = distinct (filter p i) := by
+  ext a; simp; split_ifs <;> try omega <;> simp
+
+theorem product_distinct_comm (i1 : Z[A]) (i2 : Z[B]) (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    product (distinct i1) (distinct i2) = distinct (product i1 i2) := by
+  ext ab; rcases ab with ⟨a, b⟩; simp
+  have h1 : 0 ≤ i1 a := hpos1 a
+  have h2 : 0 ≤ i2 b := hpos2 b
+  by_cases hpa : 0 < i1 a
+  · by_cases hpb : 0 < i2 b
+    · have hprod : 0 < i1 a * i2 b := mul_pos hpa hpb
+      simp [hpa, hpb, hprod]
+    · have h2zero : i2 b = 0 := by omega
+      simp [hpa, h2zero]
+  · have h1zero : i1 a = 0 := by omega
+    simp [h1zero]
+
+theorem join_distinct_comm (π1 : A → C) (π2 : B → C) (i1 : Z[A]) (i2 : Z[B])
+    (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    equi_join π1 π2 (distinct i1) (distinct i2) = distinct (equi_join π1 π2 i1 i2) := by
+  unfold equi_join
+  rw [← filter_distinct_comm, ← product_distinct_comm i1 i2 hpos1 hpos2]
+
+theorem intersect_distinct_comm (i1 i2 : Z[A]) (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    distinct i1 ∩ distinct i2 = distinct (i1 ∩ i2) := by
+  ext a; simp
+  have h1 : 0 ≤ i1 a := hpos1 a
+  have h2 : 0 ≤ i2 a := hpos2 a
+  by_cases hpa : 0 < i1 a
+  · by_cases hpb : 0 < i2 a
+    · have hprod : 0 < i1 a * i2 a := mul_pos hpa hpb
+      simp [hpa, hpb, hprod]
+    · have h2zero : i2 a = 0 := by omega
+      simp [hpa, h2zero]
+  · have h1zero : i1 a = 0 := by omega
+    simp [h1zero]
+
+@[simp]
+lemma distinct_idem (i : Z[A]) : distinct (distinct i) = distinct i := by
+  ext a; simp; split_ifs <;> omega
+
+lemma filter_distinct_dedup (p : A → Prop) [DecidablePred p] (i : Z[A]) :
+    distinct (filter p (distinct i)) = distinct (filter p i) := by
+  rw [filter_distinct_comm, distinct_idem]
+
+theorem add_distinct_dedup (i1 i2 : Z[A]) (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    distinct (distinct i1 + distinct i2) = distinct (i1 + i2) := by
+  ext a; simp
+  have h1 := hpos1 a; have h2 := hpos2 a
+  simp at h1 h2
+  split_ifs <;> omega
+
+theorem product_distinct_dedup (i1 : Z[A]) (i2 : Z[B]) (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    distinct (product (distinct i1) (distinct i2)) = distinct (product i1 i2) := by
+  rw [product_distinct_comm i1 i2 hpos1 hpos2, distinct_idem]
+
+theorem join_distinct_dedup (π1 : A → C) (π2 : B → C) (i1 : Z[A]) (i2 : Z[B])
+    (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    distinct (equi_join π1 π2 (distinct i1) (distinct i2)) = distinct (equi_join π1 π2 i1 i2) := by
+  rw [join_distinct_comm π1 π2 i1 i2 hpos1 hpos2, distinct_idem]
+
+theorem intersect_distinct_dedup (i1 i2 : Z[A]) (hpos1 : is_bag i1) (hpos2 : is_bag i2) :
+    distinct (distinct i1 ∩ distinct i2) = distinct (i1 ∩ i2) := by
+  rw [intersect_distinct_comm i1 i2 hpos1 hpos2, distinct_idem]
+
+theorem map_inj_distinct_comm (f : A → B) (hf_inj : Function.Injective f) (i : Z[A]) (hpos : is_bag i) :
+    distinct (zset.map f i) = zset.map f (distinct i) := by
+  ext b
+  rw [distinct_apply]
+  have hmappos := map_at_pos f i b hpos
+  by_cases hb : zset.map f i b > 0
+  · rw [if_pos hb, map_apply]
+    rcases hmappos.mp hb with ⟨a, ha_mem, ha_eq⟩
+    have ha_pos : 0 < i a := by
+      have ha_nonneg : 0 ≤ i a := hpos a
+      have ha_nonzero : i a ≠ 0 := by rw [← elem_mp]; exact ha_mem
+      omega
+    have ha_in_support : a ∈ (distinct i).support := by simp [ha_pos]
+    apply Eq.symm
+    have hfilter : ((distinct i).support.filter (λ x => f x = b)) = {a} := by
+      ext x; constructor
+      · intro hx
+        rcases Finset.mem_filter.mp hx with ⟨hx_support, hfx_eq⟩
+        apply Finset.mem_singleton.mpr
+        apply hf_inj (hfx_eq.trans ha_eq.symm)
+      · intro hx
+        rcases Finset.mem_singleton.mp hx with rfl
+        refine Finset.mem_filter.mpr ⟨ha_in_support, ha_eq⟩
+    calc
+      (distinct i).support.sum (λ x => if f x = b then (distinct i) x else 0)
+          = ((distinct i).support.filter (λ x => f x = b)).sum (λ x => (distinct i) x) := by
+            rw [← Finset.sum_filter]
+      _ = ({a} : Finset A).sum (λ x => (distinct i) x) := by rw [hfilter]
+      _ = (distinct i) a := by rw [Finset.sum_singleton]
+      _ = 1 := by simp [ha_pos]
+  · rw [if_neg hb, map_apply]
+    apply Eq.symm
+    apply Finset.sum_eq_zero
+    intro x hx
+    have hx_pos : 0 < i x := by
+      have hx_ne_zero : (distinct i) x ≠ 0 := Finsupp.mem_support_iff.mp hx
+      simp at hx_ne_zero; omega
+    have hx_mem : x ∈ i := by rw [elem_mp]; omega
+    split_ifs with hfx
+    · exfalso; exact hb (hmappos.mpr ⟨x, hx_mem, hfx⟩)
+    · rfl
+
+theorem map_distinct_dedup (f : A → B) (i : Z[A]) (hpos : is_bag i) :
+    distinct (zset.map f (distinct i)) = distinct (zset.map f i) := by
+  ext b
+  simp
+  have hmappos_d := map_at_pos f (distinct i) b (distinct_is_bag i)
+  have hmappos_i := map_at_pos f i b hpos
+  have h_eq : (0 < zset.map f (distinct i) b) ↔ (0 < zset.map f i b) := by
+    rw [hmappos_d, hmappos_i]
+    constructor
+    · rintro ⟨a, ha_d, ha_eq⟩; exact ⟨a, ((distinct_elem hpos).mp ha_d), ha_eq⟩
+    · rintro ⟨a, ha_i, ha_eq⟩; exact ⟨a, ((distinct_elem hpos).mpr ha_i), ha_eq⟩
+  simp [h_eq]
