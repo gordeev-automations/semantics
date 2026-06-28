@@ -115,6 +115,15 @@ import Semantics
 
 If you find this work useful, consider supporting it at [boosty.to/vladgromov](https://boosty.to/vladgromov/donate).
 
+Or via crypto:
+
+ **USDT TRC20**: `TRytmWrgT6CETYsG9dZLBCAHi5vorKJpGC`
+
+ **BTC**: `bc1q5gx8qf6ensz2jle7rknq4jj5qyx87h6fffr3zz`
+
+ **ETH**: `0xEf3Ff511bE3a6F5a6638487FBEbFe6948605D1D2`
+
+
 ## License
 
 Both `Semantics/DbspCore/` and `Semantics/DbspRelational/` are licensed under original BSD-2-Clause.
